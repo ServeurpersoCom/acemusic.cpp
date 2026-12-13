@@ -1,0 +1,24 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+[GGUF] ../models/ACE-Music-V1-Flash-dit-BF16.gguf: 1008 tensors, data at offset 11024256
+[Load] DiT backend: CUDA0 (CPU threads: 16)
+[WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
+[DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
+[DiT] Encoded: 69 tokens, 998 nodes, 137 ms
+[DiT] Encoded: 37 tokens, 998 nodes, 7 ms
+[DiT] Graph: 1127 nodes, S=156 (P=69, L=37, T=48)
+[DiT] Generated: T=48, 16 evaluations, 73 ms
+[DiT] Generated: T=48, 16 evaluations, 72 ms
+[DiT] Generated: T=48, 8 evaluations, 37 ms
+[DiT] Generated: T=47, 16 evaluations, 69 ms
+[Test-DiT] Wrote the conditions, the velocity, the noise and 4 generations to tmp
+[Parity] prompt-encoder: cos 0.999992 rel rms 3.919e-03 max abs 1.736e-01 OK
+[Parity] lyric-encoder: cos 1.000000 rel rms 9.454e-04 max abs 7.906e-03 OK
+[Parity] velocity: cos 0.999998 rel rms 1.930e-03 max abs 1.310e-02 OK
+[Parity] noise: cos 1.000000 rel rms 1.315e-09 max abs 2.384e-07 OK
+[Parity] generate: cos 0.999997 rel rms 2.307e-03 max abs 9.207e-03 OK
+[Parity] generate-continue: cos 0.999999 rel rms 1.124e-03 max abs 5.172e-03 OK
+[Parity] generate-euler: cos 0.999999 rel rms 1.587e-03 max abs 3.876e-03 OK
+[Parity] generate-full: cos 0.999997 rel rms 2.495e-03 max abs 1.556e-02 OK

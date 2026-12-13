@@ -1,0 +1,15 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+[GGUF] ../models/ACE-Music-V1-Flash-lm-BF16.gguf: 323 tensors, data at offset 11647648
+[Load] LM backend: CPU (CPU threads: 16)
+[WeightCtx] Loaded 324 tensors, 3726.4 MB into backend
+[LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
+[LM] Cache: 2 sets x 32 slots, max_seq=53, 53.0 MB
+[LM] Graph: 1565 nodes, T=20, N=1, n_kv=53, head rows=280845
+[LM] Graph: 1565 nodes, T=10, N=1, n_kv=53, head rows=280845
+[LM] Graph: 1565 nodes, T=1, N=2, n_kv=53, head rows=280845
+[Test-LM] Wrote 19097460 logits to tmp/logits.bin
+[Parity] lm-prefill-20: 34 positions, cos 0.999997 rel rms 2.425e-03 argmax 34/34 (26/26 decided) OK
+[Parity] lm-prefill-10: 34 positions, cos 0.999997 rel rms 2.286e-03 argmax 33/34 (26/26 decided) OK

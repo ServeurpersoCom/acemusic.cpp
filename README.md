@@ -1,0 +1,252 @@
+# acemusic.cpp
+
+Local ACE Music V1 Flash song generation server with browser UI, powered
+by GGML. A caption and lyrics in, complete stereo 48kHz songs out, with the
+plan and the symbolic score the model wrote on the way.
+Runs on CPU, CUDA, Vulkan.
+
+## Download models
+
+Grab one GGUF of each type from Hugging Face and drop them in the
+`models/` folder:
+
+https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/main
+
+| Type | Pick one | Size |
+|------|----------|------|
+| Language model | ACE-Music-V1-Flash-lm-Q8_0.gguf | 2.09 GB |
+| DiT | ACE-Music-V1-Flash-dit-Q8_0.gguf | 3.20 GB |
+| Audio decoder | ACE-Music-V1-Flash-decoder-F32.gguf | 724 MB |
+| Audio encoder (optional) | MERT-v2-FullSong-Q8_0.gguf | 902 MB |
+| Transcriber (optional) | SheetSage2-Q8_0.gguf | 106 MB |
+
+Q8_0 is near lossless. The language model and the DiT also ship in BF16 /
+Q6_K / Q5_K_M, the audio decoder in F32 only since its weights are the
+audio. The language model and the audio models never sit in VRAM together:
+the Q8_0 set peaks around 3 GB of weights, the native set around 5 GB. The
+transcriber turns a recording into its score for covers, a head on the MERT
+audio encoder it finds beside it in the same quant; both ship in F32 / Q8_0
+and load only when used.
+
+Alternative: `./models.sh` downloads the default set automatically
+(needs `pip install hf`), `./models.sh --all` everything.
+
+## Build
+
+```
+git clone --recurse-submodules https://github.com/ServeurpersoCom/acemusic.cpp.git
+cd acemusic.cpp
+```
+
+### Windows
+
+To build from source, install
+[Visual C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+(select "Desktop development with C++" workload) and optionally the
+[CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) and/or the
+[Vulkan SDK](https://vulkan.lunarg.com/sdk/home).
+
+```cmd
+buildcuda.cmd     # NVIDIA GPU
+buildvulkan.cmd   # AMD/Intel GPU (Vulkan)
+buildall.cmd      # all backends (CUDA + Vulkan + CPU, runtime loading)
+```
+
+### Linux / macOS
+
+```bash
+./buildcuda.sh    # NVIDIA GPU
+./buildvulkan.sh  # AMD/Intel GPU (Vulkan)
+./buildcpu.sh     # CPU only (with BLAS)
+./buildall.sh     # all backends (CUDA + Vulkan + CPU, runtime loading)
+```
+
+`-DGGML_SOURCE_DIR=<path>` swaps the ggml submodule for another tree (upstream ggml, llama.cpp/ggml).
+
+macOS auto-enables Metal and Accelerate BLAS with any of the above.
+
+## Convert
+
+To build the GGUFs locally from the official checkpoints instead, download
+[ACE-Music/ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash),
+and for the transcriber [m-a-p/SheetSage2](https://huggingface.co/m-a-p/SheetSage2)
+with its base model [m-a-p/MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong)
+(both gated, accept their terms and `hf auth login` first), into
+`checkpoints/`.
+
+```bash
+pip install hf gguf numpy py3langid==0.3.0
+./checkpoints.sh  # downloads the repositories
+./convert.py      # native GGUF, byte-exact dtypes from the source
+./quantize.sh     # every quant from the natives, idempotent
+```
+
+| GGUF | Component | Size |
+|------|-----------|------|
+| ACE-Music-V1-Flash-lm-BF16.gguf | Looped Qwen3.5 2B language model | 3.92 GB |
+| ACE-Music-V1-Flash-dit-BF16.gguf | Flow matching DiT, its two text encoders, the language identification model | 5.89 GB |
+| ACE-Music-V1-Flash-decoder-F32.gguf | Spectral audio decoder | 724 MB |
+| MERT-v2-FullSong-F32.gguf | MERT-v2 audio encoder | 2.53 GB |
+| SheetSage2-F32.gguf | SheetSage2 transcriber head and its MERT LoRA | 229 MB |
+
+The DiT GGUF embeds the language identification model of py3langid 0.3.0
+(BSD), cut to the languages the DiT was trained with: it names the language
+of the lyrics when the plan does not.
+
+## Run
+
+```bash
+./server.sh       # Linux / macOS
+server.cmd        # Windows
+```
+
+Open http://localhost:8087 in your browser. The WebUI handles everything:
+write a caption and lyrics, generate, read the plan and the score the model
+wrote, play and download tracks. The plan and the score come back into the
+form: edit them and generate again to vary the performance of the same
+composition. Open an MP3 or WAV to get it on a card, then Transcribe score
+or Transcribe melody from the card menu: the score lands in the score
+field, add your lyrics and a caption, and the model covers the song. Every
+track keeps its replay request, with the plan, the score, the music codes
+and the two seeds: rendering it again with other steps or another mode
+never runs the language model.
+
+## Pipeline
+
+```
+caption + lyrics
+      |
+language model    plan (<think> YAML: bpm, caption, duration, keyscale,
+(looped Qwen3.5)  language, timesignature), then an ABC score when asked
+      |           for one, then the music codes, 25 per second
+      |
+DiT               two text encoders condition a bidirectional backbone,
+(flow matching)   AB3 or Euler sampler, latents at 25 frames per second
+      |
+audio decoder     spectrum prediction and inverse STFT, 48 kHz stereo
+```
+
+The values a request gives (tempo, key, metre, length) are written into the
+plan as the model writes it. Songs of a batch decode together through the
+language model. The DiT renders in windows of 30.72 s that overlap by
+10.24 s, as the release streams them, or the whole song in one pass.
+
+For scripting without the server, `am-synth` runs the full pipeline from a
+request file:
+
+```bash
+./build/am-synth \
+    --lm models/ACE-Music-V1-Flash-lm-Q8_0.gguf \
+    --dit models/ACE-Music-V1-Flash-dit-Q8_0.gguf \
+    --decoder models/ACE-Music-V1-Flash-decoder-F32.gguf \
+    --request request.json --out song.mp3
+```
+
+```json
+{
+  "caption": "An upbeat synth pop song with a driving bass line and bright female vocals",
+  "lyrics": "[verse]\nNeon lights are calling out my name\n[chorus]\nWe run, we run into the night",
+  "duration": 120
+}
+```
+
+A batch numbers its outputs (`song00.mp3`, song then variation), and every
+track gets its replay request next to it (`song.json`).
+
+## Request
+
+Every field is optional but the caption. Unset fields take the defaults
+`GET /props` publishes.
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `caption` | | Description of the song |
+| `lyrics` | `""` | Lyrics with `[section]` tags, empty for an instrumental |
+| `abc` | `false` | Have the model write an ABC score before the music |
+| `plan` | `""` | A plan given instead of the one the model would write |
+| `score` | `""` | An ABC score given instead: a cover |
+| `bpm`, `keyscale`, `timesignature` | unset | Plan values the model has to follow |
+| `duration` | `0` | Length in seconds, 600 at most, 0 lets the plan choose |
+| `lm_seed`, `seed` | `-1` | Token draw seed and flow noise seed, -1 is random |
+| `lm_batch_size` | `1` | Songs drawn from the prompt, seeds `lm_seed + i` |
+| `synth_batch_size` | `1` | Renderings of each song, seeds `seed + j` |
+| `sampler` | `ab3` | `ab3` (15 steps) or `euler` (16 steps) |
+| `steps` | `0` | Flow matching steps, 0 is the default of the sampler |
+| `streaming` | `true` | Render in windows, `false` renders the whole song in one pass |
+| `redo` | `16` | Frames a window generates again from the previous one: 12, 16 or 32 |
+| `plan_sampling`, `abc_sampling`, `music_sampling` | release recipes | `temperature`, `top_k`, `top_p`, `repetition_penalty`, `penalty_window` |
+| `music_tokens` | `""` | Music codes (CSV) given with their plan: no language model run |
+| `output_format` | `mp3` | `mp3`, `wav16`, `wav24`, `wav32` |
+| `mp3_bitrate` | `128` | MP3 bitrate in kbps |
+| `peak_clip` | `10` | Output normalization percentile control |
+
+## Server options
+
+```
+Usage: am-server --lm <gguf> --dit <gguf> --decoder <gguf> [options]
+
+Required:
+  --lm <gguf>            Language model GGUF
+  --dit <gguf>           DiT GGUF
+  --decoder <gguf>       Audio decoder GGUF
+
+Optional:
+  --device <name>        Compute device: CUDA0, Vulkan0, MTL0, CPU...
+                         (default: best available)
+  --transcriber <gguf>   SheetSage2 GGUF, MERT beside it, enables /transcribe
+  --host <addr>          Listen address (default: 0.0.0.0)
+  --port <N>             Listen port (default: 8087)
+  --max-batch <N>        Song batch limit (default: 1)
+  --keep-loaded          Keep every model resident in VRAM (default: evict between stages)
+
+Debug:
+  --no-fa                Disable flash attention
+  --clamp-fp16           Clamp what the attention reads in F16
+  --dump <dir>           Dump intermediate tensors
+```
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /` | The WebUI |
+| `GET /health` | Liveness |
+| `GET /props` | Model paths, rates, batch limit and the request defaults |
+| `GET /logs` | Server log as an SSE stream |
+| `POST /synth` | Submit a request (JSON), returns a job id |
+| `POST /transcribe` | Submit a recording (multipart `audio`, optional `melody_only`), returns a job id |
+| `GET /job?id=N` | Job status, `&result=1` fetches the result |
+| `POST /job?id=N&cancel=1` | Cancel a job |
+
+A `/synth` result is `multipart/mixed`: per track its replay request (JSON),
+its audio and its latents (raw f32, 128 per frame).
+
+## Tests
+
+Every component is checked against the reference implementation on its
+own inputs: `tests/test-*.py` builds the torch reference from a clone of
+[ACE-Music-V1-Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) next
+to this repository, runs the GGML harness and compares; `tests/test-*.sh`
+runs a harness on CUDA0 and CPU and keeps the logs under `tests/`.
+
+## Acknowledgements
+
+Independent C++ implementation based on
+[ACE Music V1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) by
+ACE Music, whose code is Apache-2.0 (see `src/ACE-Music-V1-Flash.LICENSE`).
+All model weights are theirs, this is just a native backend.
+The transcriber is [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) on
+[MERT-v2](https://huggingface.co/m-a-p/MERT-v2-FullSong) by MAP. The language
+identification model is [py3langid](https://github.com/adbar/py3langid)
+(langid.py by Marco Lui).
+Structural template: [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp),
+[minimaxmusic.cpp](https://github.com/ServeurpersoCom/minimaxmusic.cpp)
+and [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp).
+
+```bibtex
+@misc{acemusic2026flash,
+	title={ACE Music v1 Flash: Loop Is All You Need for SOTA Music Generation},
+	author={Junmin Gong, Yulin Song, Wenxiao Zhao, Sen Wang, Shengyuan Xu, Jing Guo, Ruibin Yuan, Junyan Jiang},
+	howpublished={\url{https://github.com/ACE-Music/ACE-Music-V1-Flash}},
+	year={2026},
+	note={GitHub repository}
+}
+```

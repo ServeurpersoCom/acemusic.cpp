@@ -1,0 +1,35 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+[BPE] Loaded from GGUF: 248070 vocab (26 added), 247587 merges
+[GGUF] ../models/ACE-Music-V1-Flash-dit-BF16.gguf: 1008 tensors, data at offset 11024256
+[Load] DiT backend: CUDA0 (CPU threads: 16)
+[WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
+[DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
+[GGUF] ../models/ACE-Music-V1-Flash-decoder-F32.gguf: 76 tensors, data at offset 5728
+[Load] AudioDecoder backend: CUDA0 (shared)
+[AudioDecoder] Backend: CUDA0, Weight buffer: 352.5 MB
+[AudioDecoder] Loaded: 8 blocks, upsample=1920x, F32 activations
+[DiT] Encoded: 69 tokens, 998 nodes, 124 ms
+[DiT] Encoded: 37 tokens, 998 nodes, 4 ms
+[Render] Conditions: prompt 69 tokens, lyric 37 tokens, 128 ms
+[DiT] Graph: 1127 nodes, S=876 (P=69, L=37, T=768)
+[DiT] Generated: T=768, 16 evaluations, 358 ms
+[AudioDecoder] Graph: 433 nodes, T_latent=128
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 827 ms
+[DiT] Generated: T=768, 16 evaluations, 228 ms
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 728 ms
+[DiT] Graph: 1127 nodes, S=484 (P=69, L=37, T=376)
+[DiT] Generated: T=376, 16 evaluations, 161 ms
+[AudioDecoder] Decoded: T_latent=376 -> T_audio=721920 (15.04s @ 48000 Hz), 366 ms
+[Render] Song: 1400 frames in 3 windows, 2673 ms
+[DiT] Graph: 1127 nodes, S=410 (P=69, L=37, T=302)
+[DiT] Generated: T=301, 16 evaluations, 133 ms
+[AudioDecoder] Decoded: T_latent=301 -> T_audio=577920 (12.04s @ 48000 Hz), 273 ms
+[Render] Song: 301 frames whole, 406 ms
+[Parity] render-windows-latent: cos 0.999996 rel rms 2.739e-03 max abs 4.184e-02 OK
+[Parity] render-windows-audio: cos 0.999904 rel rms 1.389e-02 max abs 1.214e-01 OK
+[Parity] render-windows-seams: cos 0.999957 rel rms 9.234e-03 max abs 2.000e-02 OK
+[Parity] render-whole-latent: cos 0.999997 rel rms 2.446e-03 max abs 1.454e-02 OK
+[Parity] render-whole-audio: cos 0.999999 rel rms 1.450e-03 max abs 3.898e-03 OK

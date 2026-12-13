@@ -1,0 +1,137 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `causal_conv1d_update` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `fused_recurrent_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+[BPE] Loaded from GGUF: 280845 vocab (32801 added), 247587 merges
+[GGUF] ../models/ACE-Music-V1-Flash-lm-BF16.gguf: 323 tensors, data at offset 11647648
+[Load] LM backend: CUDA0 (CPU threads: 16)
+[WeightCtx] Loaded 324 tensors, 3726.4 MB into backend
+[LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
+[LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
+[LM] Graph: 1509 nodes, T=85, N=1, n_kv=256, head rows=248077
+[LM] Plan song 0: 85 tokens prefilled, 138 ms
+[LM] Plan song 1: 85 tokens copied from song 0, 0 ms
+[LM] Plan prefill: 138 ms, top_k=1, songs=2
+[LM] Plan step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
+[LM] Plan step 100
+[LM] Plan song 0: stop at step 140
+[LM] Plan song 1: stop at step 140
+[LM] Plan song 0: 141 tokens
+[LM] Plan song 1: 141 tokens
+[LM] Plan: 282 tokens over 2 songs, 140 steps, 1.1 s (7.5 ms/step)
+[Test-Stages] Wrote tmp/song.json
+[Parity] stages-plan: 141 draws, 571 plan characters, 0 codes, 0 fields differing OK
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+[BPE] Loaded from GGUF: 280845 vocab (32801 added), 247587 merges
+[GGUF] ../models/ACE-Music-V1-Flash-lm-BF16.gguf: 323 tensors, data at offset 11647648
+[Load] LM backend: CUDA0 (CPU threads: 16)
+[WeightCtx] Loaded 324 tensors, 3726.4 MB into backend
+[LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
+[LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
+[LM] Graph: 1509 nodes, T=85, N=1, n_kv=256, head rows=248077
+[LM] Plan song 0: 85 tokens prefilled, 138 ms
+[LM] Plan song 1: 85 tokens copied from song 0, 1 ms
+[LM] Plan prefill: 138 ms, top_k=1, songs=2
+[LM] Plan step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
+[LM] Plan step 100
+[LM] Plan song 0: stop at step 140
+[LM] Plan song 1: stop at step 140
+[LM] Plan song 0: 141 tokens
+[LM] Plan song 1: 141 tokens
+[LM] Plan: 282 tokens over 2 songs, 140 steps, 1.1 s (7.5 ms/step)
+[LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
+[LM] Graph: 1509 nodes, T=211, N=1, n_kv=256, head rows=248077
+[LM] Plan song 0: 211 tokens prefilled, 12 ms
+[LM] Plan song 1: 211 tokens copied from song 0, 0 ms
+[LM] Plan prefill: 13 ms, top_k=1, songs=2
+[LM] Plan step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
+[LM] Plan song 0: stop at step 13
+[LM] Plan song 1: stop at step 13
+[LM] Plan song 0: 140 tokens
+[LM] Plan song 1: 140 tokens
+[LM] Plan: 280 tokens over 2 songs, 13 steps, 0.1 s (7.6 ms/step)
+[LM] Cache: 2 sets x 32 slots, max_seq=276, 60.0 MB
+[LM] Graph: 1509 nodes, T=226, N=1, n_kv=256, head rows=32801
+[LM] Music song 0: 226 tokens prefilled, 10 ms
+[LM] Music song 1: 226 tokens copied from song 0, 0 ms
+[LM] Music prefill: 11 ms, top_k=1, songs=2
+[LM] Music step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=32801
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=276, head rows=32801
+[LM] Music song 0: 50 tokens (budget)
+[LM] Music song 1: 50 tokens (budget)
+[LM] Music: 100 tokens over 2 songs, 49 steps, 0.2 s (4.5 ms/step)
+[Test-Stages] Wrote tmp/song.json
+[Parity] stages-music: 205 draws, 570 plan characters, 50 codes, 0 fields differing OK
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+[BPE] Loaded from GGUF: 280845 vocab (32801 added), 247587 merges
+[GGUF] ../models/ACE-Music-V1-Flash-lm-BF16.gguf: 323 tensors, data at offset 11647648
+[Load] LM backend: CUDA0 (CPU threads: 16)
+[WeightCtx] Loaded 324 tensors, 3726.4 MB into backend
+[LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
+[LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
+[LM] Graph: 1509 nodes, T=94, N=1, n_kv=256, head rows=248077
+[LM] Plan song 0: 94 tokens prefilled, 138 ms
+[LM] Plan song 1: 94 tokens copied from song 0, 1 ms
+[LM] Plan prefill: 139 ms, top_k=1, songs=2
+[LM] Plan step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
+[LM] Plan step 100
+[LM] Plan song 0: stop at step 131
+[LM] Plan song 1: stop at step 131
+[LM] Plan song 0: 141 tokens
+[LM] Plan song 1: 141 tokens
+[LM] Plan: 282 tokens over 2 songs, 131 steps, 1.0 s (7.6 ms/step)
+[LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
+[LM] Graph: 1509 nodes, T=211, N=1, n_kv=256, head rows=248077
+[LM] Plan song 0: 211 tokens prefilled, 12 ms
+[LM] Plan song 1: 211 tokens copied from song 0, 0 ms
+[LM] Plan prefill: 13 ms, top_k=1, songs=2
+[LM] Plan step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
+[LM] Plan song 0: stop at step 13
+[LM] Plan song 1: stop at step 13
+[LM] Plan song 0: 140 tokens
+[LM] Plan song 1: 140 tokens
+[LM] Plan: 280 tokens over 2 songs, 13 steps, 0.1 s (7.7 ms/step)
+[LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
+[LM] Graph: 1509 nodes, T=217, N=1, n_kv=256, head rows=248077
+[LM] Plan song 0: 217 tokens prefilled, 8 ms
+[LM] Plan song 1: 217 tokens copied from song 0, 0 ms
+[LM] Plan prefill: 9 ms, top_k=1, songs=2
+[LM] Plan step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
+[LM] Plan song 0: stop at step 7
+[LM] Plan song 1: stop at step 7
+[LM] Plan song 0: 140 tokens
+[LM] Plan song 1: 140 tokens
+[LM] Plan: 280 tokens over 2 songs, 7 steps, 0.1 s (8.1 ms/step)
+[LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
+[LM] Graph: 1509 nodes, T=224, N=1, n_kv=256, head rows=248077
+[LM] Plan song 0: 224 tokens prefilled, 8 ms
+[LM] Plan song 1: 224 tokens copied from song 0, 0 ms
+[LM] Plan prefill: 9 ms, top_k=1, songs=2
+[LM] Plan song 0: stop at step 0
+[LM] Plan song 1: stop at step 0
+[LM] Plan song 0: 140 tokens
+[LM] Plan song 1: 140 tokens
+[LM] Plan: 280 tokens over 2 songs, 0 steps, 0.0 s (0.0 ms/step)
+[LM] Cache: 2 sets x 32 slots, max_seq=339, 62.0 MB
+[LM] Graph: 1509 nodes, T=289, N=1, n_kv=339, head rows=32801
+[LM] Music song 0: 289 tokens prefilled, 15 ms
+[LM] Music song 1: 289 tokens copied from song 0, 0 ms
+[LM] Music prefill: 16 ms, top_k=1, songs=2
+[LM] Music step 0
+[LM] Graph: 1509 nodes, T=1, N=2, n_kv=339, head rows=32801
+[LM] Music song 0: 50 tokens (budget)
+[LM] Music song 1: 50 tokens (budget)
+[LM] Music: 100 tokens over 2 songs, 49 steps, 0.2 s (4.6 ms/step)
+[Test-Stages] Wrote tmp/song.json
+[Parity] stages-cover: 205 draws, 572 plan characters, 50 codes, 0 fields differing OK
