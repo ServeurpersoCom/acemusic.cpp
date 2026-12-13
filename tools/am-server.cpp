@@ -630,7 +630,8 @@ static void run_job(std::shared_ptr<Job> job, AceRequest request) {
 }
 
 static void print_usage(const char * prog) {
-    fprintf(stderr, "acemusic.cpp %s\n\n", AM_VERSION);
+    fprintf(stderr, "acemusic.cpp %s\n", AM_VERSION);
+    fprintf(stderr, "Runs ACE Music v1 Flash, a model by ACE Music: https://acemusic.ai\n\n");
     fprintf(stderr,
             "Usage: %s --lm <gguf> --dit <gguf> --decoder <gguf> [options]\n"
             "\n"

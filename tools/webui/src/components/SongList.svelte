@@ -9,6 +9,9 @@
 		<SongCard {song} />
 	{/each}
 	<LogCard />
+	<p class="model-credit">
+		Model by <a href="https://acemusic.ai" target="_blank" rel="noopener">ACE Music</a>
+	</p>
 </div>
 
 <style>
@@ -17,5 +20,13 @@
 		flex-direction: column;
 		gap: 0.75rem;
 		overflow-y: auto;
+	}
+	.model-credit {
+		font-size: 0.75rem;
+		color: var(--fg-dim);
+		text-align: center;
+	}
+	.model-credit a {
+		color: inherit;
 	}
 </style>

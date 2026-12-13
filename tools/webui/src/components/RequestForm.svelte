@@ -604,13 +604,13 @@
 	</details>
 
 	<details class="has-clear">
-		<summary>Rendering</summary>
+		<summary>Advanced and post-processing</summary>
 		<button
 			type="button"
 			class="clear-btn details-clear"
-			title="Clear rendering"
+			title="Clear advanced and post-processing"
 			onclick={() => clearSection(app.request, 'post')}
-			aria-label="Clear rendering"
+			aria-label="Clear advanced and post-processing"
 		>
 			<X size={20} />
 		</button>

@@ -33,7 +33,8 @@ static bool write_file(const std::string & path, const void * data, size_t bytes
 }
 
 static void print_usage(const char * prog) {
-    fprintf(stderr, "acemusic.cpp %s\n\n", AM_VERSION);
+    fprintf(stderr, "acemusic.cpp %s\n", AM_VERSION);
+    fprintf(stderr, "Runs ACE Music v1 Flash, a model by ACE Music: https://acemusic.ai\n\n");
     fprintf(stderr,
             "Usage: %s --lm <gguf> --dit <gguf> --decoder <gguf> --request <json> [options]\n"
             "\n"

@@ -5,6 +5,11 @@ by GGML. A caption and lyrics in, complete stereo 48kHz songs out, with the
 plan and the symbolic score the model wrote on the way.
 Runs on CPU, CUDA, Vulkan.
 
+The model is ACE Music v1 Flash by [ACE Music](https://acemusic.ai). Its
+weights, and the GGUF conversions of them, are under the
+[ACE Music v1 Flash Community License Agreement](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE),
+not under the license of this code.
+
 ## Download models
 
 Grab one GGUF of each type from Hugging Face and drop them in the
@@ -226,6 +231,13 @@ own inputs: `tests/test-*.py` builds the torch reference from a clone of
 [ACE-Music-V1-Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) next
 to this repository, runs the GGML harness and compares; `tests/test-*.sh`
 runs a harness on CUDA0 and CPU and keeps the logs under `tests/`.
+
+## License
+
+The code of this repository is MIT (`LICENSE`). The files adapted from the
+ACE Music v1 Flash code say so in their header and keep its Apache-2.0
+license (`src/ACE-Music-V1-Flash.LICENSE`). The model weights are not part
+of this repository and come with their own license, see above.
 
 ## Acknowledgements
 
