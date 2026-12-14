@@ -8,6 +8,9 @@
 // The plan ends at </think>, the score once its text holds </abc>, the music at
 // an end token. A sequence that is done stays in the batch as a passive row,
 // so the graph shape holds for the whole loop.
+//
+// A caller may watch the decode: its hook runs after the draws of every step,
+// with the sequences as they stand.
 #pragma once
 #include "bpe.h"
 #include "lm.h"
@@ -31,6 +34,13 @@ struct LMSequence {
     int64_t          seed;
     int              song;     // names the sequence in the logs
     bool             stopped;  // a stop ended the stage, false when the budget did
+};
+
+// What a caller hands to a stage: either function may be null
+struct LMWatch {
+    bool (*cancelled)(void * data);                                   // true stops the stage
+    bool (*step)(void * data, const std::vector<LMSequence> & seqs);  // false stops the stage
+    void * data;
 };
 
 // Prefill set i with its prefix and the tokens it resumes from, or copy the set of an
@@ -89,8 +99,7 @@ static bool lm_decode(LM *                                  lm,
                       const LMSampling &                    s,
                       const std::vector<std::vector<int>> & starts,
                       std::vector<LMSequence> *             seqs,
-                      bool (*cancelled)(void *),
-                      void * cancel_data) {
+                      const LMWatch &                       watch) {
     const int    B     = (int) seqs->size();
     const char * label = LM_STAGE_LABELS[stage];
 
@@ -120,7 +129,7 @@ static bool lm_decode(LM *                                  lm,
     }
     int step = 0;
     for (;; step++) {
-        if (cancelled && cancelled(cancel_data)) {
+        if (watch.cancelled && watch.cancelled(watch.data)) {
             fprintf(stderr, "[LM] Cancelled at step %d\n", step);
             return false;
         }
@@ -145,6 +154,9 @@ static bool lm_decode(LM *                                  lm,
             }
             pending = pending || active[i];
         }
+        if (watch.step && !watch.step(watch.data, *seqs)) {
+            return false;
+        }
         if (!pending) {
             break;
         }
@@ -168,15 +180,14 @@ static bool lm_decode(LM *                                  lm,
 }
 
 // Generate API: one stage of every sequence, each within its own budget. Returns false
-// on error or cancellation.
+// on error or when the watch stops the stage.
 static bool lm_generate(LM *                      lm,
                         const BPETokenizer *      tok,
                         const LMTokens &          t,
                         LMStage                   stage,
                         const LMSampling &        s,
                         std::vector<LMSequence> * seqs,
-                        bool (*cancelled)(void *) = nullptr,
-                        void * cancel_data        = nullptr) {
+                        const LMWatch &           watch = {}) {
     const int B = (int) seqs->size();
 
     // Every set holds its start and the longest decode of the batch, passive rows included
@@ -203,7 +214,7 @@ static bool lm_generate(LM *                      lm,
     if (!lm_cache_alloc(lm, &cache, B, max_seq + longest)) {
         return false;
     }
-    bool ok = lm_decode(lm, &cache, tok, t, stage, s, starts, seqs, cancelled, cancel_data);
+    bool ok = lm_decode(lm, &cache, tok, t, stage, s, starts, seqs, watch);
     lm_cache_free(&cache);
     return ok;
 }

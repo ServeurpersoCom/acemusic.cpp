@@ -586,7 +586,7 @@ static void run_job(std::shared_ptr<Job> job, AceRequest request) {
     fprintf(stderr, "[Server] Job %s: %s\n", job->id.c_str(), request_to_json(&request).c_str());
 
     std::vector<AceSong> songs;
-    bool                 ok = pipeline_generate(&g_pipeline, request, &songs, server_cancel_job, (void *) &job->cancel);
+    bool ok = pipeline_generate(&g_pipeline, request, &songs, nullptr, server_cancel_job, (void *) &job->cancel);
 
     if (!ok) {
         active_job_set(nullptr);

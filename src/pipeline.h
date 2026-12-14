@@ -7,10 +7,10 @@
 // the audio decoder turns the latents into 48 kHz stereo.
 //
 // The modules come from a ModelStore: the language model for the token
-// stages, the DiT and the decoder for the synthesis, required per stage and
-// released after it, so the store can keep one group in VRAM at a time. A
-// request that carries its plan and its music codes never loads the language
-// model.
+// stages, the DiT and the decoder for the synthesis, each held by a handle for
+// as long as it runs. Whether the two groups may be resident together is the
+// policy of the store. A request that carries its plan and its music codes
+// never loads the language model.
 
 #include "debug.h"
 #include "model-store.h"
@@ -268,24 +268,74 @@ static bool pipeline_job(const AceRequest & r, LMJob * job) {
     return true;
 }
 
-// Generate API: one request to its tracks, song-major. Returns false on error
-// or cancellation; a song that fails alone is dropped with a log line.
-static bool pipeline_generate(AcePipeline *          p,
-                              const AceRequest &     r,
-                              std::vector<AceSong> * out,
-                              bool (*cancelled)(void *) = nullptr,
-                              void * cancel_data        = nullptr) {
-    Timer      timer;
-    DiTSampler sampler;
-    int        steps;
-    if (!pipeline_validate(p, r, &sampler, &steps)) {
-        return false;
+// What a caller receives while the tracks render. A track is numbered song-major over
+// the whole batch, also when a song before it fails.
+struct AceSink {
+    // samples of a track that became final, in the order of the song
+    void (*audio)(void * data, int track, const float * left, const float * right, size_t n);
+    void * data;
+};
+
+// The tracks of a request as they render
+struct PipelineRender {
+    DiT *                         dit;
+    AudioDecoder *                dec;
+    const BPETokenizer *          tok;
+    RenderParams                  params;      // the seed is that of the first variation
+    bool                          whole;       // one pass over the whole song
+    int                           variations;  // tracks per song
+    std::vector<bool>             encoded;     // per song
+    std::vector<RenderConditions> conditions;  // per song
+    std::vector<RenderStream>     streams;     // per track
+    const AceSink *               sink;
+    bool (*cancelled)(void *);
+    void * cancel_data;
+};
+
+static bool pipeline_cancelled(void * data) {
+    const PipelineRender * x = (const PipelineRender *) data;
+    return x->cancelled && x->cancelled(x->cancel_data);
+}
+
+// Render what the codes of a song allow on each of its tracks: every window that is due,
+// or the whole song once its codes are all there. closed: no code will follow.
+static bool pipeline_render(void * data, int index, const LMSong & song, bool closed) {
+    PipelineRender * x = (PipelineRender *) data;
+    const int        n = (int) song.codes.size();
+    for (int j = 0; j < x->variations; j++) {
+        const int      track  = index * x->variations + j;
+        RenderStream & s      = x->streams[(size_t) track];
+        RenderParams   params = x->params;
+        params.seed += (uint64_t) j;
+        while (x->whole ? closed && n > 0 && s.latent.empty() : render_window_due(s, x->dec, n, closed)) {
+            RenderConditions & c = x->conditions[(size_t) index];
+            if (!x->encoded[(size_t) index]) {
+                if (!render_conditions(x->dit, x->tok, song.condition, &c)) {
+                    return false;
+                }
+                x->encoded[(size_t) index] = true;
+            }
+            const size_t done = s.audio[0].size();
+            if (!(x->whole ? render_whole(x->dit, x->dec, c, song.codes.data(), n, params, &s) :
+                             render_window(x->dit, x->dec, c, song.codes.data(), n, closed, params, &s))) {
+                return false;
+            }
+            if (x->sink) {
+                x->sink->audio(x->sink->data, track, s.audio[0].data() + done, s.audio[1].data() + done,
+                               s.audio[0].size() - done);
+            }
+        }
     }
-    LMJob job;
-    if (!pipeline_job(r, &job)) {
-        return false;
-    }
-    std::vector<LMSong> songs;
+    return true;
+}
+
+// The songs of a request: the plan and the codes it carries, or the stages of the
+// language model, which leaves the store on return
+static bool pipeline_songs(AcePipeline *         p,
+                           const AceRequest &    r,
+                           const LMJob &         job,
+                           const LMStagesWatch & watch,
+                           std::vector<LMSong> * songs) {
     if (!r.music_tokens.empty()) {
         // the plan and the codes are given: the conditions read from the plan, no token loop
         LMSong      song;
@@ -298,28 +348,71 @@ static bool pipeline_generate(AcePipeline *          p,
             return false;
         }
         song.score = job.score;
-        songs.assign((size_t) r.lm_batch_size, song);
-    } else {
-        LM * lm = require_lm(p);
-        if (!lm) {
-            return false;
-        }
-        ModelHandle          handle(p->store, lm);
-        const BPETokenizer * tok = store_bpe(p->store, p->lm_path.c_str());
-        LMTokens             tokens;
-        if (!lm_tokens_load(tok, &tokens) ||
-            !lm_run_stages(lm, tok, tokens, job, r.lm_batch_size, &songs, cancelled, cancel_data)) {
-            return false;
-        }
+        songs->assign((size_t) r.lm_batch_size, song);
+        return true;
     }
+    LM * lm = require_lm(p);
+    if (!lm) {
+        return false;
+    }
+    ModelHandle          handle(p->store, lm);
+    const BPETokenizer * tok = store_bpe(p->store, p->lm_path.c_str());
+    LMTokens             tokens;
+    return lm_tokens_load(tok, &tokens) && lm_run_stages(lm, tok, tokens, job, r.lm_batch_size, songs, watch);
+}
 
+// Generate API: one request to its tracks, song-major. Returns false on error
+// or cancellation; a song that fails alone is dropped with a log line.
+//
+// Under a store that keeps every model resident, a request that streams
+// renders each window while the language model writes the codes after it.
+// Otherwise the language model leaves the store first and the songs render
+// after their last code. The audio is the same either way.
+static bool pipeline_generate(AcePipeline *          p,
+                              const AceRequest &     r,
+                              std::vector<AceSong> * out,
+                              const AceSink *        sink = nullptr,
+                              bool (*cancelled)(void *)   = nullptr,
+                              void * cancel_data          = nullptr) {
+    Timer      timer;
+    DiTSampler sampler;
+    int        steps;
+    if (!pipeline_validate(p, r, &sampler, &steps)) {
+        return false;
+    }
+    LMJob job;
+    if (!pipeline_job(r, &job)) {
+        return false;
+    }
+    const bool     live   = r.streaming && r.music_tokens.empty() && store_policy(p->store) == EVICT_NEVER;
+    PipelineRender render = {};
+    render.params         = { (uint64_t) r.seed, steps, sampler, r.redo };
+    render.whole          = !r.streaming;
+    render.variations     = r.synth_batch_size;
+    render.encoded.assign((size_t) r.lm_batch_size, false);
+    render.conditions.resize((size_t) r.lm_batch_size);
+    render.streams.resize((size_t) r.lm_batch_size * (size_t) r.synth_batch_size);
+    render.sink        = sink;
+    render.cancelled   = cancelled;
+    render.cancel_data = cancel_data;
+
+    std::vector<LMSong> songs;
+    if (!live && !pipeline_songs(p, r, job, { pipeline_cancelled, nullptr, &render }, &songs)) {
+        return false;
+    }
     DiT *          dit = require_dit(p);
     AudioDecoder * dec = dit ? require_decoder(p) : nullptr;
     ModelHandle    dit_handle(p->store, dit), dec_handle(p->store, dec);
     if (!dit || !dec) {
         return false;
     }
-    const BPETokenizer * tok = store_bpe(p->store, p->dit_path.c_str());
+    render.dit = dit;
+    render.dec = dec;
+    render.tok = store_bpe(p->store, p->dit_path.c_str());
+    if (live && !pipeline_songs(p, r, job, { pipeline_cancelled, pipeline_render, &render }, &songs)) {
+        return false;
+    }
+
     out->clear();
     for (size_t i = 0; i < songs.size(); i++) {
         const LMSong & song = songs[i];
@@ -327,27 +420,26 @@ static bool pipeline_generate(AcePipeline *          p,
             fprintf(stderr, "[Pipeline] Song %zu dropped: %s\n", i, song.error.c_str());
             continue;
         }
-        RenderConditions conditions;
-        if (!render_conditions(dit, tok, song.condition, &conditions)) {
+        if (cancelled && cancelled(cancel_data)) {
+            fprintf(stderr, "[Pipeline] Cancelled at song %zu\n", i);
+            return false;
+        }
+        if (!pipeline_render(&render, (int) i, song, true)) {
             return false;
         }
         for (int j = 0; j < r.synth_batch_size; j++) {
-            if (cancelled && cancelled(cancel_data)) {
-                fprintf(stderr, "[Pipeline] Cancelled at song %zu variation %d\n", i, j);
-                return false;
-            }
-            AceSong      track;
-            RenderParams params = { (uint64_t) (r.seed + j), steps, sampler, r.redo, !r.streaming };
-            track.plan          = lm_plan_body(song.plan);
-            track.score         = song.score;
-            track.codes         = song.codes;
-            track.T_lat         = (int) song.codes.size();
-            track.T_audio       = track.T_lat * dec->samples_per_latent;
-            if (!render_song(dit, dec, conditions, song.codes.data(), track.T_lat, params, &track.latents,
-                             &track.audio)) {
-                return false;
-            }
+            RenderStream & s = render.streams[i * (size_t) r.synth_batch_size + (size_t) j];
+            AceSong        track;
+            track.plan    = lm_plan_body(song.plan);
+            track.score   = song.score;
+            track.codes   = song.codes;
+            track.T_lat   = (int) song.codes.size();
+            track.T_audio = (int) s.audio[0].size();
+            track.latents = std::move(s.latent);
+            track.audio   = std::move(s.audio[0]);
+            track.audio.insert(track.audio.end(), s.audio[1].begin(), s.audio[1].end());
             if (out->empty() && p->dumper.enabled) {
+                const RenderConditions & conditions = render.conditions[i];
                 debug_dump_1d(&p->dumper, "music_codes", debug_ids(track.codes).data(), track.T_lat);
                 debug_dump_2d(&p->dumper, "dit_prompt", conditions.prompt.data(), conditions.P,
                               (int) conditions.prompt.size() / conditions.P);
@@ -356,10 +448,10 @@ static bool pipeline_generate(AcePipeline *          p,
                 debug_dump_2d(&p->dumper, "dit_latent", track.latents.data(), track.T_lat, dec->latent_channels);
                 // Interleaved [T_audio, 2] like the torch reference dump
                 std::vector<float> interleaved((size_t) track.T_audio * AUDIO_DECODER_SIDES);
-                for (int s = 0; s < track.T_audio; s++) {
+                for (int n = 0; n < track.T_audio; n++) {
                     for (int side = 0; side < AUDIO_DECODER_SIDES; side++) {
-                        interleaved[(size_t) s * AUDIO_DECODER_SIDES + side] =
-                            track.audio[(size_t) side * track.T_audio + s];
+                        interleaved[(size_t) n * AUDIO_DECODER_SIDES + side] =
+                            track.audio[(size_t) side * track.T_audio + n];
                     }
                 }
                 debug_dump_2d(&p->dumper, "decoder_audio", interleaved.data(), track.T_audio, AUDIO_DECODER_SIDES);

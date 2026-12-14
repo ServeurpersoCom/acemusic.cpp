@@ -6,6 +6,9 @@
 // plan as the model writes it: a plan that departs from one restarts from that
 // field written as given. A plan that cannot be read is drawn again with
 // another seed.
+//
+// A caller may follow the music stage: its hook receives every song after
+// each step, with the codes written so far.
 #pragma once
 
 #include "generate.h"
@@ -51,7 +54,52 @@ struct LMSongState {
     int              stage;  // LMStage, or LM_STAGE_DONE
     std::vector<int> prefix, ids;
     int              attempt;
+    size_t           seen;  // tokens of the music stage already read for their codes
 };
+
+// What a caller hands to the stages: either function may be null
+struct LMStagesWatch {
+    bool (*cancelled)(void * data);  // true stops the stages
+    // the song `index` after a step of its music stage, closed when no code will follow:
+    // false stops the stages
+    bool (*music)(void * data, int index, const LMSong & song, bool closed);
+    void * data;
+};
+
+// The music stage as the generator sees it
+struct LMMusicStep {
+    const LMTokens *           tokens;
+    std::vector<LMSongState> * states;
+    std::vector<LMSong> *      songs;
+    const LMStagesWatch *      watch;
+};
+
+// Append the music codes among the tokens of a sequence that were not read yet
+static void lm_take_codes(const LMTokens & t, const std::vector<int> & ids, size_t * seen, std::vector<int> * codes) {
+    for (; *seen < ids.size(); (*seen)++) {
+        const int id = ids[*seen];
+        if (id >= t.first_code && id < t.first_code + t.n_codes) {
+            codes->push_back(id - t.first_code);
+        }
+    }
+}
+
+static bool lm_music_cancelled(void * data) {
+    const LMStagesWatch * watch = ((LMMusicStep *) data)->watch;
+    return watch->cancelled && watch->cancelled(watch->data);
+}
+
+static bool lm_music_step(void * data, const std::vector<LMSequence> & seqs) {
+    LMMusicStep * m = (LMMusicStep *) data;
+    for (const LMSequence & q : seqs) {
+        LMSong & song = (*m->songs)[q.song];
+        lm_take_codes(*m->tokens, q.ids, &(*m->states)[q.song].seen, &song.codes);
+        if (!m->watch->music(m->watch->data, q.song, song, q.stopped || (int) q.ids.size() >= q.limit)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 static const int LM_STAGE_DONE = LM_STAGE_MUSIC + 1;
 
@@ -97,16 +145,15 @@ static bool lm_close_plan(const LMJob &       job,
     return true;
 }
 
-// Stages API: run the stages of every song. Returns false on error or cancellation; a
-// song that fails alone carries its error.
+// Stages API: run the stages of every song. Returns false on error or when the watch
+// stops them; a song that fails alone carries its error.
 static bool lm_run_stages(LM *                  lm,
                           const BPETokenizer *  tok,
                           const LMTokens &      t,
                           const LMJob &         job,
                           int                   n_songs,
                           std::vector<LMSong> * songs,
-                          bool (*cancelled)(void *) = nullptr,
-                          void * cancel_data        = nullptr) {
+                          const LMStagesWatch & watch = {}) {
     std::string user;
     double      longest = job.duration > 0 ? job.duration : job.max_duration;
     if (!lm_user_prompt(job.caption, job.lyrics, &user)) {
@@ -138,6 +185,7 @@ static bool lm_run_stages(LM *                  lm,
     for (LMSongState & state : states) {
         state.stage   = LM_STAGE_PLAN;
         state.attempt = 0;
+        state.seen    = 0;
         state.prefix  = lm_chat_ids(tok, t, user, job.abc, "");
         state.ids     = job.plan.empty() ? opening : bpe_encode_special(tok, job.plan);
     }
@@ -165,7 +213,10 @@ static bool lm_run_stages(LM *                  lm,
             seed += stage == LM_STAGE_MUSIC ? LM_MUSIC_SEED_OFFSET : 0;
             seqs.push_back({ state.prefix, state.ids, limit, seed, i, false });
         }
-        if (!lm_generate(lm, tok, t, (LMStage) stage, job.sampling[stage], &seqs, cancelled, cancel_data)) {
+        LMMusicStep step    = { &t, &states, songs, &watch };
+        LMWatch     stepped = { lm_music_cancelled, stage == LM_STAGE_MUSIC && watch.music ? lm_music_step : nullptr,
+                                &step };
+        if (!lm_generate(lm, tok, t, (LMStage) stage, job.sampling[stage], &seqs, stepped)) {
             return false;
         }
 
@@ -218,11 +269,7 @@ static bool lm_run_stages(LM *                  lm,
                 state.stage = LM_STAGE_MUSIC;
                 written     = song.plan + (abc ? LM_ABC_START + score + LM_ABC_END : "") + LM_MUSIC_START;
             } else {
-                for (int id : q.ids) {
-                    if (id >= t.first_code && id < t.first_code + t.n_codes) {
-                        song.codes.push_back(id - t.first_code);
-                    }
-                }
+                lm_take_codes(t, q.ids, &state.seen, &song.codes);
                 if (song.codes.empty()) {
                     song.error = "The language model wrote no music code";
                 }

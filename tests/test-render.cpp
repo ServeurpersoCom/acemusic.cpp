@@ -90,11 +90,19 @@ int main(int argc, char ** argv) {
     int                frames, whole, redo;
     unsigned long long seed;
     while (ok && cases && fscanf(cases, "%63s %d %d %d %llu", label, &frames, &whole, &redo, &seed) == 5) {
-        RenderParams       params = { seed, 15, DIT_SAMPLER_AB3, redo, whole != 0 };
-        std::vector<float> latent, audio;
-        ok = frames <= (int) codes.size() &&
-             render_song(&dit, &dec, conditions, codes.data(), frames, params, &latent, &audio) &&
-             write_file(dir + "/" + label + "-latent.bin", latent) &&
+        RenderParams params = { seed, 15, DIT_SAMPLER_AB3, redo };
+        RenderStream song;
+        ok = frames <= (int) codes.size();
+        if (whole) {
+            ok = ok && render_whole(&dit, &dec, conditions, codes.data(), frames, params, &song);
+        }
+        while (ok && !whole && render_window_due(song, &dec, frames, true)) {
+            ok = render_window(&dit, &dec, conditions, codes.data(), frames, true, params, &song);
+        }
+        // planar [2, samples] like the reference dump
+        std::vector<float> audio = song.audio[0];
+        audio.insert(audio.end(), song.audio[1].begin(), song.audio[1].end());
+        ok = ok && write_file(dir + "/" + label + "-latent.bin", song.latent) &&
              write_file(dir + "/" + label + "-audio.bin", audio);
     }
     if (cases) {
