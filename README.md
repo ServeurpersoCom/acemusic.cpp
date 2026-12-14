@@ -27,11 +27,11 @@ https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/main
 
 Q8_0 is near lossless. The language model and the DiT also ship in BF16 /
 Q6_K / Q5_K_M, the audio decoder in F32 only since its weights are the
-audio. The language model and the audio models never sit in VRAM together:
-the Q8_0 set peaks around 3 GB of weights, the native set around 5 GB. The
-transcriber turns a recording into its score for covers, a head on the MERT
-audio encoder it finds beside it in the same quant; both ship in F32 / Q8_0
-and load only when used.
+audio. Every model stays in VRAM: a 2 minute song peaks at 8.4 GB with the
+Q8_0 set and 12.3 GB with the native set, 6.3 GB and 8.5 GB under
+`--low-vram`. The transcriber turns a recording into its score for covers,
+a head on the MERT audio encoder it finds beside it in the same quant; both
+ship in F32 / Q8_0 and load only when used.
 
 Alternative: `./models.sh` downloads the default set automatically
 (needs `pip install hf`), `./models.sh --all` everything.
