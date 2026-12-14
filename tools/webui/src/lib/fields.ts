@@ -36,14 +36,13 @@ export const FIELDS: readonly FieldDef[] = [
 	// music: the codes of the music stage
 	{ key: 'music_tokens', section: 'music', type: 'str' },
 
-	// post: the flow solver, the rendering mode, output normalization and encoding
+	// post: the flow solver, the rendering mode and the output encoding
 	{ key: 'sampler', section: 'post', type: 'str' },
 	{ key: 'steps', section: 'post', type: 'num' },
 	{ key: 'streaming', section: 'post', type: 'bool' },
 	{ key: 'redo', section: 'post', type: 'num' },
 	{ key: 'synth_batch_size', section: 'post', type: 'num' },
 	{ key: 'seed', section: 'post', type: 'num' },
-	{ key: 'peak_clip', section: 'post', type: 'num' },
 	{ key: 'mp3_bitrate', section: 'post', type: 'num' }
 ];
 

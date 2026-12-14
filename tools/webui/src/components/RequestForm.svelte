@@ -394,23 +394,23 @@
 		<label
 			>Duration <input
 				type="text"
-				placeholder="auto"
+				placeholder={ph(d?.duration)}
 				bind:value={app.request.duration}
-				title="Target length in seconds, 600 at most. Left empty the plan chooses it."
+				title="Target length in seconds, 600 at most. -1 lets the plan choose it."
 			/></label
 		>
 		<label
 			>BPM <input
 				type="text"
-				placeholder="auto"
+				placeholder={ph(d?.bpm)}
 				bind:value={app.request.bpm}
-				title="Tempo the plan has to follow. Left empty the model chooses it."
+				title="Tempo the plan has to follow. -1 lets the model choose it."
 			/></label
 		>
 		<label
 			>Key <input
 				type="text"
-				placeholder="auto"
+				placeholder={ph(d?.keyscale)}
 				bind:value={app.request.keyscale}
 				title="Key and scale the plan has to follow, like A minor. Left empty the model chooses it."
 			/></label
@@ -418,7 +418,7 @@
 		<label
 			>Time signature <input
 				type="text"
-				placeholder="auto"
+				placeholder={ph(d?.timesignature)}
 				bind:value={app.request.timesignature}
 				title="Beats per bar the plan has to follow, like 4. Left empty the model chooses it."
 			/></label
@@ -643,9 +643,9 @@
 				<label
 					>Steps <input
 						type="text"
-						placeholder="auto"
+						placeholder={ph(d?.steps)}
 						bind:value={app.request.steps}
-						title="Flow matching steps, 100 at most. Left empty the sampler uses its default."
+						title="Flow matching steps, 100 at most. -1 is the default of the sampler."
 					/></label
 				>
 				<label
@@ -673,13 +673,6 @@
 					/></label
 				>
 				<label
-					>Peak clip <input
-						type="text"
-						placeholder={ph(d?.peak_clip)}
-						bind:value={app.request.peak_clip}
-					/></label
-				>
-				<label
 					>MP3 bitrate <input
 						type="text"
 						placeholder={ph(d?.mp3_bitrate)}
@@ -687,10 +680,7 @@
 					/></label
 				>
 				<label
-					>Format <select
-						bind:value={app.format}
-						title="Output audio format. WAV32 outputs raw IEEE float without normalization."
-					>
+					>Format <select bind:value={app.format} title="Output audio format.">
 						<option value="mp3">MP3</option>
 						<option value="wav16">WAV16</option>
 						<option value="wav24">WAV24</option>

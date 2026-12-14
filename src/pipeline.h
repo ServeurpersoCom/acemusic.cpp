@@ -197,8 +197,8 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
         fprintf(stderr, "[Pipeline] FATAL: unknown sampler %s\n", r.sampler.c_str());
         return false;
     }
-    *steps = r.steps > 0 ? r.steps : dit_default_steps(*sampler);
-    if (r.steps < 0 || *steps > DIT_MAX_STEPS) {
+    *steps = r.steps < 0 ? dit_default_steps(*sampler) : r.steps;
+    if (*steps < 1 || *steps > DIT_MAX_STEPS) {
         fprintf(stderr, "[Pipeline] FATAL: steps must be 1 to %d\n", DIT_MAX_STEPS);
         return false;
     }
@@ -211,8 +211,8 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
                 r.lm_batch_size, r.synth_batch_size, p->params.max_batch);
         return false;
     }
-    if ((r.duration != 0 && r.duration < PIPELINE_DURATION_MIN) ||
-        (r.bpm != 0 && (r.bpm < PIPELINE_BPM_MIN || r.bpm > PIPELINE_BPM_MAX))) {
+    if ((r.duration >= 0 && r.duration < PIPELINE_DURATION_MIN) ||
+        (r.bpm >= 0 && (r.bpm < PIPELINE_BPM_MIN || r.bpm > PIPELINE_BPM_MAX))) {
         fprintf(stderr, "[Pipeline] FATAL: duration must be at least %.2f s and bpm %.2f to %.0f\n",
                 PIPELINE_DURATION_MIN, PIPELINE_BPM_MIN, PIPELINE_BPM_MAX);
         return false;
@@ -237,10 +237,10 @@ static bool pipeline_job(const AceRequest & r, LMJob * job) {
     job->abc                      = r.abc;
     job->music                    = true;
     job->plan                     = r.plan.empty() ? "" : lm_plan_wrap(r.plan);
-    job->bpm                      = r.bpm > 0 ? text_float(r.bpm) : "";
+    job->bpm                      = r.bpm < 0 ? "" : text_float(r.bpm);
     job->keyscale                 = text_strip(r.keyscale);
     job->timesignature            = text_strip(r.timesignature);
-    job->duration                 = atof(text_float(r.duration).c_str());
+    job->duration                 = r.duration < 0 ? 0 : atof(text_float(r.duration).c_str());
     job->duration                 = job->duration > LM_DURATION_MAX ? LM_DURATION_MAX : job->duration;
     job->max_duration             = LM_DURATION_MAX;
     job->seed                     = r.lm_seed;

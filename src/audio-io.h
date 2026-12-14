@@ -5,7 +5,6 @@
 // in memory or to file, and MP3 via mp3enc.
 // All functions use planar stereo float: [L: T samples][R: T samples].
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -238,55 +237,6 @@ static float * audio_read(const char * path, int * T_out, int * sr_out) {
     return audio_io_read_wav(path, T_out, sr_out);
 }
 
-// maximize perceived loudness via percentile normalization.
-// peak_clip controls the tradeoff between loudness and clipping:
-//   0   = peak normalization (100.0000th percentile, no clipping)
-//   10  = default (99.9990th percentile, clips top 0.001%)
-//   999 = max (99.9001th percentile, clips top 0.1%)
-// the target percentile is 1.0 - peak_clip/1000000.0.
-// n_total = number of float samples (both channels combined).
-static void audio_normalize(float * audio, int n_total, int peak_clip = 10) {
-    if (n_total <= 0) {
-        return;
-    }
-
-    // clamp to valid range
-    if (peak_clip < 0) {
-        peak_clip = 0;
-    }
-    if (peak_clip > 999) {
-        peak_clip = 999;
-    }
-
-    // collect absolute values
-    std::vector<float> absvals((size_t) n_total);
-    for (int i = 0; i < n_total; i++) {
-        absvals[i] = audio[i] < 0.0f ? -audio[i] : audio[i];
-    }
-
-    // partial sort to find the target percentile
-    double pct = 1.0 - (double) peak_clip / 1000000.0;
-    size_t idx = (size_t) ((double) (n_total - 1) * pct);
-    std::nth_element(absvals.begin(), absvals.begin() + idx, absvals.end());
-    float ref = absvals[idx];
-
-    if (ref < 1e-6f) {
-        return;
-    }
-
-    // scale so the target percentile hits 1.0, hard clip the rest
-    float gain = 1.0f / ref;
-    for (int i = 0; i < n_total; i++) {
-        float v = audio[i] * gain;
-        if (v > 1.0f) {
-            v = 1.0f;
-        } else if (v < -1.0f) {
-            v = -1.0f;
-        }
-        audio[i] = v;
-    }
-}
-
 // WAV output format
 enum WavFormat {
     WAV_S16,  // 16-bit signed integer PCM (classic RIFF, default)
@@ -459,8 +409,7 @@ static std::string audio_encode_wav_f32(const float * audio, int T_audio, int sr
 }
 
 // Encode planar stereo to WAV in memory in the requested format.
-// audio is planar [L0..LN, R0..RN], pre-normalized by caller.
-// Does NOT normalize: caller is responsible.
+// audio is planar [L0..LN, R0..RN].
 // NaN and Inf are coerced to zero. S16/S24 clamp to [-1, +1].
 // Returns empty string on failure.
 static std::string audio_encode_wav(const float * audio, int T_audio, int sr, WavFormat fmt = WAV_S16) {
@@ -498,7 +447,6 @@ static bool audio_write_wav(const char * path, const float * audio, int T_audio,
 // sr must be 32000, 44100, or 48000 (MP3 MPEG1 rates).
 // If sr is unsupported, resamples to 44100 first.
 // audio_encode_mp3 is the core: encode planar stereo to MP3 in memory.
-// Does NOT normalize - caller is responsible.
 // Returns empty string on failure.
 static std::string audio_encode_mp3(const float * audio,
                                     int           T_audio,
@@ -716,18 +664,13 @@ static bool audio_write_mp3(const char * path, const float * audio, int T_audio,
 }
 
 // Write planar stereo audio in the requested output format.
-// Normalizes in place first, except WAV_F32 which keeps the full range.
-static bool audio_write(const char * path,
-                        float *      audio,
-                        int          T_audio,
-                        int          sr,
-                        bool         is_mp3,
-                        WavFormat    wav_fmt   = WAV_S16,
-                        int          kbps      = 128,
-                        int          peak_clip = 10) {
-    if (is_mp3 || wav_fmt != WAV_F32) {
-        audio_normalize(audio, T_audio * 2, peak_clip);
-    }
+static bool audio_write(const char *  path,
+                        const float * audio,
+                        int           T_audio,
+                        int           sr,
+                        bool          is_mp3,
+                        WavFormat     wav_fmt = WAV_S16,
+                        int           kbps    = 128) {
     if (is_mp3) {
         return audio_write_mp3(path, audio, T_audio, sr, kbps);
     }

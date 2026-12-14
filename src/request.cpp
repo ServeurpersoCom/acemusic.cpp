@@ -22,15 +22,15 @@ void request_init(AceRequest * r) {
     r->plan    = "";
     r->score   = "";
 
-    r->bpm           = 0.0f;
+    r->bpm           = -1.0f;
     r->keyscale      = "";
     r->timesignature = "";
-    r->duration      = 0.0f;
+    r->duration      = -1.0f;
 
     r->lm_seed          = -1;
     r->seed             = -1;
     r->sampler          = SAMPLER_AB3;
-    r->steps            = 0;
+    r->steps            = -1;
     r->streaming        = true;
     r->redo             = 16;
     r->lm_batch_size    = 1;
@@ -41,7 +41,6 @@ void request_init(AceRequest * r) {
     r->music_sampling = LM_SAMPLING_DEFAULTS[LM_STAGE_MUSIC];
 
     r->music_tokens  = "";
-    r->peak_clip     = 10;
     r->output_format = OUTPUT_FORMAT_MP3;
     r->mp3_bitrate   = 128;
 }
@@ -148,7 +147,6 @@ static void request_parse_obj(yyjson_val * obj, AceRequest * r) {
     parse_sampling(obj, "abc_sampling", &r->abc_sampling);
     parse_sampling(obj, "music_sampling", &r->music_sampling);
     get_str(obj, "music_tokens", &r->music_tokens);
-    get_int(obj, "peak_clip", &r->peak_clip);
     get_str(obj, "output_format", &r->output_format);
     get_int(obj, "mp3_bitrate", &r->mp3_bitrate);
 }
@@ -240,7 +238,6 @@ std::string request_to_json(const AceRequest * r, bool sparse) {
     add_sampling(doc, root, "abc_sampling", r->abc_sampling, d.abc_sampling, sparse);
     add_sampling(doc, root, "music_sampling", r->music_sampling, d.music_sampling, sparse);
     add_str("music_tokens", r->music_tokens, d.music_tokens);
-    add_int("peak_clip", r->peak_clip, d.peak_clip);
     add_str("output_format", r->output_format, d.output_format);
     add_int("mp3_bitrate", r->mp3_bitrate, d.mp3_bitrate);
 

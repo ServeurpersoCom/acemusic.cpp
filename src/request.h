@@ -25,15 +25,15 @@ struct AceRequest {
     std::string plan;   // ""
     std::string score;  // ""
 
-    // plan values the model has to follow. Empty or zero leaves the choice
+    // plan values the model has to follow. Empty or -1 leaves the choice
     // to the model.
-    float       bpm;            // 0
+    float       bpm;            // -1
     std::string keyscale;       // ""
     std::string timesignature;  // ""
 
-    // target length in seconds, the budget the music stage stops at. Zero
+    // target length in seconds, the budget the music stage stops at. -1
     // lets the plan choose it, a length above 600 counts as 600.
-    float duration;  // 0
+    float duration;  // -1
 
     // generation. Two seeds: the token draw consumes lm_seed as a Philox key,
     // the flow noise consumes seed. Splitting them is ours, the release runs
@@ -41,7 +41,7 @@ struct AceRequest {
     int64_t     lm_seed;  // -1 = random
     int64_t     seed;     // -1 = random
     std::string sampler;  // "ab3" or "euler"
-    int         steps;    // 0 = the default of the sampler
+    int         steps;    // -1 = the default of the sampler
 
     // rendering: in windows as the release streams them, or the whole song
     // in one pass. redo is the number of shared frames a window generates
@@ -67,10 +67,6 @@ struct AceRequest {
     // model altogether and needs the plan the codes were written under, so
     // re-rendering with other steps or another mode costs no token loop.
     std::string music_tokens;  // ""
-
-    // output normalization percentile control, the peak being the
-    // 1 - peak_clip / 1e6 percentile of the absolute signal
-    int peak_clip;  // 10
 
     // audio output format: "mp3", "wav16", "wav24", "wav32"
     std::string output_format;

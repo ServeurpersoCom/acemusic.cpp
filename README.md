@@ -170,20 +170,20 @@ Every field is optional but the caption. Unset fields take the defaults
 | `abc` | `false` | Have the model write an ABC score before the music |
 | `plan` | `""` | A plan given instead of the one the model would write |
 | `score` | `""` | An ABC score given instead: a cover |
-| `bpm`, `keyscale`, `timesignature` | unset | Plan values the model has to follow |
-| `duration` | `0` | Length in seconds, 600 at most, 0 lets the plan choose |
+| `bpm` | `-1` | Tempo the plan has to follow, -1 lets the model choose |
+| `keyscale`, `timesignature` | `""` | Key and metre the plan has to follow, empty lets the model choose |
+| `duration` | `-1` | Length in seconds, 600 at most, -1 lets the plan choose |
 | `lm_seed`, `seed` | `-1` | Token draw seed and flow noise seed, -1 is random |
 | `lm_batch_size` | `1` | Songs drawn from the prompt, seeds `lm_seed + i` |
 | `synth_batch_size` | `1` | Renderings of each song, seeds `seed + j` |
 | `sampler` | `ab3` | `ab3` (15 steps) or `euler` (16 steps) |
-| `steps` | `0` | Flow matching steps, 0 is the default of the sampler |
+| `steps` | `-1` | Flow matching steps, -1 is the default of the sampler |
 | `streaming` | `true` | Render in windows, `false` renders the whole song in one pass |
 | `redo` | `16` | Frames a window generates again from the previous one: 12, 16 or 32 |
 | `plan_sampling`, `abc_sampling`, `music_sampling` | release recipes | `temperature`, `top_k`, `top_p`, `repetition_penalty`, `penalty_window` |
 | `music_tokens` | `""` | Music codes (CSV) given with their plan: no language model run |
 | `output_format` | `mp3` | `mp3`, `wav16`, `wav24`, `wav32` |
 | `mp3_bitrate` | `128` | MP3 bitrate in kbps |
-| `peak_clip` | `10` | Output normalization percentile control |
 
 ## Server options
 
@@ -202,7 +202,8 @@ Optional:
   --host <addr>          Listen address (default: 0.0.0.0)
   --port <N>             Listen port (default: 8087)
   --max-batch <N>        Song batch limit (default: 1)
-  --keep-loaded          Keep every model resident in VRAM (default: evict between stages)
+  --low-vram             Keep one model group in VRAM at a time: a song renders after
+                         its last music code (default: every model stays resident)
 
 Debug:
   --no-fa                Disable flash attention

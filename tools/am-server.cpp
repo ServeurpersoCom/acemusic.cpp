@@ -428,7 +428,7 @@ static void worker_main() {
 static const int VAE_LATENT_CHANNELS = 128;
 
 static AcePipeline g_pipeline;
-static bool        g_keep_loaded = false;
+static bool        g_low_vram = false;
 static std::string g_lm_path;
 static std::string g_dit_path;
 static std::string g_decoder_path;
@@ -546,15 +546,11 @@ static void run_transcribe(std::shared_ptr<Job> job, std::vector<float> audio, b
     job->status.store(JobStatus::DONE);
 }
 
-// The audio part of a track: peak normalized except WAV32, then encoded in
-// the output format of the request
-static std::string encode_audio(const AceRequest & request, std::vector<float> & audio, int T_audio) {
+// The audio part of a track, encoded in the output format of the request
+static std::string encode_audio(const AceRequest & request, const std::vector<float> & audio, int T_audio) {
     bool      is_mp3  = false;
     WavFormat wav_fmt = WAV_S16;
     audio_parse_format(request.output_format.c_str(), is_mp3, wav_fmt);
-    if (is_mp3 || wav_fmt != WAV_F32) {
-        audio_normalize(audio.data(), T_audio * 2, request.peak_clip);
-    }
     return is_mp3 ? audio_encode_mp3(audio.data(), T_audio, AUDIO_DECODER_SAMPLE_RATE, request.mp3_bitrate) :
                     audio_encode_wav(audio.data(), T_audio, AUDIO_DECODER_SAMPLE_RATE, wav_fmt);
 }
@@ -647,7 +643,8 @@ static void print_usage(const char * prog) {
             "  --host <addr>          Listen address (default: 0.0.0.0)\n"
             "  --port <N>             Listen port (default: 8087)\n"
             "  --max-batch <N>        Song batch limit (default: 1)\n"
-            "  --keep-loaded          Keep every model resident in VRAM (default: evict between stages)\n"
+            "  --low-vram             Keep one model group in VRAM at a time: a song renders after\n"
+            "                         its last music code (default: every model stays resident)\n"
             "\n"
             "Debug:\n"
             "  --no-fa                Disable flash attention\n"
@@ -683,8 +680,8 @@ int main(int argc, char ** argv) {
             host = argv[++i];
         } else if (!strcmp(argv[i], "--port") && !last) {
             port = atoi(argv[++i]);
-        } else if (!strcmp(argv[i], "--keep-loaded")) {
-            g_keep_loaded = true;
+        } else if (!strcmp(argv[i], "--low-vram")) {
+            g_low_vram = true;
         } else if (!strcmp(argv[i], "--max-batch") && !last) {
             params.max_batch = atoi(argv[++i]);
             if (params.max_batch < 1) {
@@ -713,10 +710,10 @@ int main(int argc, char ** argv) {
 
     LogCapture log_capture;
 
-    // Model loads go through the store: STRICT by default (the language model
-    // and the audio models never resident together), NEVER with --keep-loaded
-    // (everything accumulates)
-    g_pipeline.store            = store_create(g_keep_loaded ? EVICT_NEVER : EVICT_STRICT);
+    // Model loads go through the store: NEVER by default (everything
+    // accumulates), STRICT with --low-vram (the language model and the audio
+    // models never resident together)
+    g_pipeline.store            = store_create(g_low_vram ? EVICT_STRICT : EVICT_NEVER);
     g_pipeline.transcriber_path = g_transcriber_path;
     if (!pipeline_configure(&g_pipeline, g_lm_path.c_str(), g_dit_path.c_str(), g_decoder_path.c_str(), params)) {
         store_free(g_pipeline.store);

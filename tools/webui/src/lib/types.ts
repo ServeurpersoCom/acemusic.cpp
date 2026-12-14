@@ -34,7 +34,6 @@ export interface AceRequest {
 	abc_sampling: AceSampling;
 	music_sampling: AceSampling;
 	output_format?: string;
-	peak_clip?: number;
 	mp3_bitrate?: number;
 }
 

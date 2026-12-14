@@ -3,15 +3,17 @@
 //
 // VRAM policy doctrine. READ THIS BEFORE CHANGING ANYTHING IN THIS FILE.
 //
-//   --keep-loaded (EVICT_NEVER)
-//       Everything stays in VRAM. No reload, ever. The user is telling us
-//       they have the budget for the full working set. Do not second-guess
-//       them by adding smart eviction rules.
+//   default (EVICT_NEVER)
+//       Everything stays in VRAM. No reload, ever. The language model and
+//       the audio models are resident together, which is what lets a song
+//       render while its music codes are still being written. Do not add
+//       smart eviction rules.
 //
-//   default (EVICT_STRICT)
+//   --low-vram (EVICT_STRICT)
 //       Maximum VRAM optimisation. At most one coexistence group resident
 //       at a time. The language model and the DiT never coexist by
-//       construction, because they live in different groups.
+//       construction, because they live in different groups: a song renders
+//       after its last music code.
 //
 //   coexistence groups
 //       The pipeline interleaves some modules at a granularity where
@@ -74,8 +76,8 @@ struct ModelKey {
 };
 
 enum EvictPolicy {
-    EVICT_STRICT,  // default: at most one coexistence group resident
-    EVICT_NEVER,   // --keep-loaded: never evict, accumulate
+    EVICT_NEVER,   // default: never evict, accumulate
+    EVICT_STRICT,  // --low-vram: at most one coexistence group resident
 };
 
 ModelStore * store_create(EvictPolicy policy);

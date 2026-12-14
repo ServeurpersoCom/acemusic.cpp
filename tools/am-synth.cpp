@@ -52,7 +52,8 @@ static void print_usage(const char * prog) {
             "  --lm-seed <N>          Token sampling seed\n"
             "  --seed <N>             Flow noise seed\n"
             "  --steps <N>            Flow matching steps\n"
-            "  --whole-song           Render the song in one pass instead of windows\n"
+            "  --low-vram             Keep one model group in VRAM at a time\n"
+            "                         (default: every model stays resident)\n"
             "\n"
             "Debug:\n"
             "  --plan <path>          Also write the plan\n"
@@ -80,6 +81,7 @@ int main(int argc, char ** argv) {
     const char *      tokens_path  = nullptr;
     const char *      latent_path  = nullptr;
     const char *      out_path     = nullptr;
+    bool              low_vram     = false;
     AcePipelineParams params;
 
     // The request file first, so that the options override its fields
@@ -113,8 +115,8 @@ int main(int argc, char ** argv) {
             r.seed = atoll(argv[++i]);
         } else if (!strcmp(argv[i], "--steps") && !last) {
             r.steps = atoi(argv[++i]);
-        } else if (!strcmp(argv[i], "--whole-song")) {
-            r.streaming = false;
+        } else if (!strcmp(argv[i], "--low-vram")) {
+            low_vram = true;
         } else if (!strcmp(argv[i], "--plan") && !last) {
             plan_path = argv[++i];
         } else if (!strcmp(argv[i], "--score") && !last) {
@@ -155,9 +157,10 @@ int main(int argc, char ** argv) {
     }
     std::string target = out_path ? out_path : ("song." + std::string(is_mp3 ? "mp3" : "wav"));
 
-    // Model loads go through the store in STRICT policy: the language model
-    // leaves VRAM before the DiT and the decoder load
-    ModelStore * store = store_create(EVICT_STRICT);
+    // Model loads go through the store: NEVER by default (everything
+    // accumulates), STRICT with --low-vram (the language model leaves VRAM
+    // before the DiT and the decoder load)
+    ModelStore * store = store_create(low_vram ? EVICT_STRICT : EVICT_NEVER);
 
     AcePipeline pipeline;
     pipeline.store = store;
@@ -200,7 +203,7 @@ int main(int argc, char ** argv) {
         }
 
         if (!audio_write(path.c_str(), song.audio.data(), song.T_audio, AUDIO_DECODER_SAMPLE_RATE, is_mp3, wav_fmt,
-                         r.mp3_bitrate, r.peak_clip)) {
+                         r.mp3_bitrate)) {
             return 1;
         }
 
