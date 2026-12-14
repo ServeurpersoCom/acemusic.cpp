@@ -54,7 +54,7 @@
 			app.songs = [
 				{
 					name: n > 1 ? `${job.name} ${t}` : job.name,
-					format: app.format,
+					format: job.format,
 					created,
 					caption: request.caption || '',
 					seed: num(request.lm_seed) ?? 0,
@@ -94,7 +94,7 @@
 				((num(r.seed) ?? 0) - (num(request.seed) ?? 0));
 			const song: Song = {
 				name: n > 1 ? `${job.name} ${t}` : job.name,
-				format: app.format,
+				format: job.format,
 				created: job.created + t,
 				caption: r.caption || '',
 				seed: r.lm_seed ?? 0,
@@ -241,12 +241,13 @@
 		}
 		const latents = new Blob([buf], { type: 'application/octet-stream' });
 		const name = file.name.replace(/\.vae$/i, '') || 'Imported';
+		const format = app.format;
 		try {
-			const jobId = await vaeDecode(latents, buildRequest(), app.format);
+			const jobId = await vaeDecode(latents, buildRequest(), format);
 			await pollJob(jobId);
 			const song: Song = {
 				name,
-				format: app.format,
+				format,
 				created: Date.now(),
 				caption: '',
 				seed: 0,
@@ -296,11 +297,13 @@
 			req.seed =
 				userSeed != null && userSeed >= 0 ? userSeed : Math.floor(Math.random() * 0x100000000);
 
-			const jobId = await synthSubmit(req, app.format);
+			const format = app.format;
+			const jobId = await synthSubmit(req, format);
 			const job: PendingJob = {
 				id: jobId,
 				name: app.name || 'Untitled',
 				created: Date.now(),
+				format,
 				request: req
 			};
 			saveJob(job);

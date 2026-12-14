@@ -61,6 +61,7 @@ export interface PendingJob {
 	id: string;
 	name: string;
 	created: number; // track t is the card created at created + t
+	format: string; // the output format the job encodes
 	request: AceRequest;
 }
 
