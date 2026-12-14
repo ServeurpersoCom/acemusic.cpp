@@ -2,6 +2,6 @@
 
 set -eo pipefail
 
-for backend in CUDA0 CPU; do
+for backend in CUDA0 Vulkan0 CPU; do
     ./test-stages.py --device $backend 2>&1 | tee ${backend}-stages.log
 done

@@ -3,7 +3,7 @@
 Local ACE Music V1 Flash song generation server with browser UI, powered
 by GGML. A caption and lyrics in, complete stereo 48kHz songs out, with the
 plan and the symbolic score the model wrote on the way.
-Runs on CPU, CUDA, Vulkan.
+Runs on CPU, CUDA, Metal, Vulkan.
 
 The model is ACE Music v1 Flash by [ACE Music](https://acemusic.ai). Its
 weights, and the GGUF conversions of them, are under the
@@ -230,14 +230,6 @@ Debug:
 A `/synth` result is `multipart/mixed`: per track its replay request (JSON)
 and its latents (raw f32, 128 per frame). The audio of a job is the stream
 of its tracks, never part of its result.
-
-## Tests
-
-Every component is checked against the reference implementation on its
-own inputs: `tests/test-*.py` builds the torch reference from a clone of
-[ACE-Music-V1-Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) next
-to this repository, runs the GGML harness and compares; `tests/test-*.sh`
-runs a harness on CUDA0 and CPU and keeps the logs under `tests/`.
 
 ## License
 

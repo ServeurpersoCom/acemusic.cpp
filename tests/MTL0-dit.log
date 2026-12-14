@@ -1,0 +1,45 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+ggml_metal_device_init: testing tensor API for f16 support
+ggml_metal_device_init: testing tensor API for bfloat support
+ggml_metal_library_init: using embedded metal library
+ggml_metal_library_compile_all: loaded 37 libraries from embedded data in 0.018 sec (max single = 0.017 sec)
+ggml_metal_rsets_init: creating a residency set collection (keep_alive = 180 s)
+ggml_metal_device_init: GPU name:   MTL0 (Apple M5 Max)
+ggml_metal_device_init: GPU family: MTLGPUFamilyApple10  (1010)
+ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)
+ggml_metal_device_init: simdgroup reduction   = true
+ggml_metal_device_init: simdgroup matrix mul. = true
+ggml_metal_device_init: has unified memory    = true
+ggml_metal_device_init: has bfloat            = true
+ggml_metal_device_init: has tensor            = true
+ggml_metal_device_init: use residency sets    = true
+ggml_metal_device_init: use shared buffers    = true
+ggml_metal_device_init: recommendedMaxWorkingSetSize  = 115448.73 MB
+[GGUF] ../models/ACE-Music-V1-Flash-dit-BF16.gguf: 1008 tensors, data at offset 11024256
+ggml_metal_init: allocating
+ggml_metal_init: found device: Apple M5 Max
+ggml_metal_init: picking default device: Apple M5 Max
+ggml_metal_init: use fusion         = true
+ggml_metal_init: use concurrency    = true
+ggml_metal_init: use graph optimize = true
+[Load] DiT backend: MTL0 (CPU threads: 9)
+[WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
+[DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
+[DiT] Encoded: 69 tokens, 998 nodes, 63 ms
+[DiT] Encoded: 37 tokens, 998 nodes, 12 ms
+[DiT] Graph: 1127 nodes, S=156 (P=69, L=37, T=48)
+[DiT] Generated: T=48, 16 evaluations, 469 ms
+[DiT] Generated: T=48, 16 evaluations, 468 ms
+[DiT] Generated: T=48, 8 evaluations, 236 ms
+[DiT] Generated: T=47, 16 evaluations, 464 ms
+ggml_metal_free: deallocating
+[Test-DiT] Wrote the conditions, the velocity, the noise and 4 generations to tmp
+[Parity] prompt-encoder: cos 1.000000 rel rms 8.278e-04 max abs 1.050e-01 OK
+[Parity] lyric-encoder: cos 1.000000 rel rms 1.698e-04 max abs 6.474e-04 OK
+[Parity] velocity: cos 1.000000 rel rms 8.399e-04 max abs 4.617e-03 OK
+[Parity] noise: cos 1.000000 rel rms 1.315e-09 max abs 2.384e-07 OK
+[Parity] generate: cos 0.999999 rel rms 1.556e-03 max abs 6.223e-03 OK
+[Parity] generate-continue: cos 1.000000 rel rms 9.110e-04 max abs 3.562e-03 OK
+[Parity] generate-euler: cos 0.999999 rel rms 1.447e-03 max abs 3.419e-03 OK
+[Parity] generate-full: cos 0.999999 rel rms 1.666e-03 max abs 6.536e-03 OK

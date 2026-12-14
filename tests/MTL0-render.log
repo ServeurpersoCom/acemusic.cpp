@@ -1,0 +1,58 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
+ggml_metal_device_init: testing tensor API for f16 support
+ggml_metal_device_init: testing tensor API for bfloat support
+ggml_metal_library_init: using embedded metal library
+ggml_metal_library_compile_all: loaded 37 libraries from embedded data in 0.019 sec (max single = 0.018 sec)
+ggml_metal_rsets_init: creating a residency set collection (keep_alive = 180 s)
+ggml_metal_device_init: GPU name:   MTL0 (Apple M5 Max)
+ggml_metal_device_init: GPU family: MTLGPUFamilyApple10  (1010)
+ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)
+ggml_metal_device_init: simdgroup reduction   = true
+ggml_metal_device_init: simdgroup matrix mul. = true
+ggml_metal_device_init: has unified memory    = true
+ggml_metal_device_init: has bfloat            = true
+ggml_metal_device_init: has tensor            = true
+ggml_metal_device_init: use residency sets    = true
+ggml_metal_device_init: use shared buffers    = true
+ggml_metal_device_init: recommendedMaxWorkingSetSize  = 115448.73 MB
+[BPE] Loaded from GGUF: 248070 vocab (26 added), 247587 merges
+[GGUF] ../models/ACE-Music-V1-Flash-dit-BF16.gguf: 1008 tensors, data at offset 11024256
+ggml_metal_init: allocating
+ggml_metal_init: found device: Apple M5 Max
+ggml_metal_init: picking default device: Apple M5 Max
+ggml_metal_init: use fusion         = true
+ggml_metal_init: use concurrency    = true
+ggml_metal_init: use graph optimize = true
+[Load] DiT backend: MTL0 (CPU threads: 9)
+[WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
+[DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
+[GGUF] ../models/ACE-Music-V1-Flash-decoder-F32.gguf: 76 tensors, data at offset 5728
+[Load] AudioDecoder backend: MTL0 (shared)
+[AudioDecoder] Backend: MTL0, Weight buffer: 352.5 MB
+[AudioDecoder] Loaded: 8 blocks, upsample=1920x, F32 activations
+[DiT] Encoded: 69 tokens, 998 nodes, 26 ms
+[DiT] Encoded: 37 tokens, 998 nodes, 12 ms
+[Render] Conditions: prompt 69 tokens, lyric 37 tokens, 39 ms
+[DiT] Graph: 1127 nodes, S=876 (P=69, L=37, T=768)
+[DiT] Generated: T=768, 16 evaluations, 1549 ms
+[AudioDecoder] Graph: 433 nodes, T_latent=128
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 2956 ms
+[Render] Window: frames 0 to 768, 4505 ms
+[DiT] Generated: T=768, 16 evaluations, 1548 ms
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 2922 ms
+[Render] Window: frames 512 to 1280, 4472 ms
+[DiT] Graph: 1127 nodes, S=484 (P=69, L=37, T=376)
+[DiT] Generated: T=376, 16 evaluations, 870 ms
+[AudioDecoder] Decoded: T_latent=376 -> T_audio=721920 (15.04s @ 48000 Hz), 1461 ms
+[Render] Window: frames 1024 to 1400, last, 2331 ms
+[DiT] Graph: 1127 nodes, S=410 (P=69, L=37, T=302)
+[DiT] Generated: T=301, 16 evaluations, 825 ms
+[AudioDecoder] Decoded: T_latent=301 -> T_audio=577920 (12.04s @ 48000 Hz), 1096 ms
+[Render] Song: 301 frames whole, 1921 ms
+ggml_metal_free: deallocating
+[Parity] render-windows-latent: cos 0.999995 rel rms 3.040e-03 max abs 5.909e-02 OK
+[Parity] render-windows-audio: cos 0.999961 rel rms 8.895e-03 max abs 3.642e-02 OK
+[Parity] render-windows-seams: cos 0.999978 rel rms 6.705e-03 max abs 8.465e-03 OK
+[Parity] render-whole-latent: cos 0.999997 rel rms 2.565e-03 max abs 2.576e-02 OK
+[Parity] render-whole-audio: cos 0.999999 rel rms 1.398e-03 max abs 3.024e-03 OK
