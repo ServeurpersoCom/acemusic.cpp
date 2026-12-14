@@ -2,6 +2,9 @@
 [transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+load_backend: loaded CUDA backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cuda.so
+load_backend: loaded Vulkan backend from /mnt/workspace/git/acemusic.cpp/build/libggml-vulkan.so
+load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cpu-zen4.so
 [BPE] Loaded from GGUF: 248070 vocab (26 added), 247587 merges
 [GGUF] ../models/ACE-Music-V1-Flash-dit-BF16.gguf: 1008 tensors, data at offset 11024256
 [Load] DiT backend: CUDA0 (CPU threads: 16)
@@ -11,23 +14,23 @@ ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
 [Load] AudioDecoder backend: CUDA0 (shared)
 [AudioDecoder] Backend: CUDA0, Weight buffer: 352.5 MB
 [AudioDecoder] Loaded: 8 blocks, upsample=1920x, F32 activations
-[DiT] Encoded: 69 tokens, 998 nodes, 124 ms
+[DiT] Encoded: 69 tokens, 998 nodes, 125 ms
 [DiT] Encoded: 37 tokens, 998 nodes, 4 ms
-[Render] Conditions: prompt 69 tokens, lyric 37 tokens, 128 ms
+[Render] Conditions: prompt 69 tokens, lyric 37 tokens, 129 ms
 [DiT] Graph: 1127 nodes, S=876 (P=69, L=37, T=768)
-[DiT] Generated: T=768, 16 evaluations, 358 ms
+[DiT] Generated: T=768, 16 evaluations, 360 ms
 [AudioDecoder] Graph: 433 nodes, T_latent=128
-[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 827 ms
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 828 ms
 [DiT] Generated: T=768, 16 evaluations, 228 ms
-[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 728 ms
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 729 ms
 [DiT] Graph: 1127 nodes, S=484 (P=69, L=37, T=376)
 [DiT] Generated: T=376, 16 evaluations, 161 ms
-[AudioDecoder] Decoded: T_latent=376 -> T_audio=721920 (15.04s @ 48000 Hz), 366 ms
-[Render] Song: 1400 frames in 3 windows, 2673 ms
+[AudioDecoder] Decoded: T_latent=376 -> T_audio=721920 (15.04s @ 48000 Hz), 364 ms
+[Render] Song: 1400 frames in 3 windows, 2674 ms
 [DiT] Graph: 1127 nodes, S=410 (P=69, L=37, T=302)
 [DiT] Generated: T=301, 16 evaluations, 133 ms
-[AudioDecoder] Decoded: T_latent=301 -> T_audio=577920 (12.04s @ 48000 Hz), 273 ms
-[Render] Song: 301 frames whole, 406 ms
+[AudioDecoder] Decoded: T_latent=301 -> T_audio=577920 (12.04s @ 48000 Hz), 277 ms
+[Render] Song: 301 frames whole, 410 ms
 [Parity] render-windows-latent: cos 0.999996 rel rms 2.739e-03 max abs 4.184e-02 OK
 [Parity] render-windows-audio: cos 0.999904 rel rms 1.389e-02 max abs 1.214e-01 OK
 [Parity] render-windows-seams: cos 0.999957 rel rms 9.234e-03 max abs 2.000e-02 OK

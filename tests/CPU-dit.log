@@ -2,17 +2,20 @@
 [transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+load_backend: loaded CUDA backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cuda.so
+load_backend: loaded Vulkan backend from /mnt/workspace/git/acemusic.cpp/build/libggml-vulkan.so
+load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cpu-zen4.so
 [GGUF] ../models/ACE-Music-V1-Flash-dit-BF16.gguf: 1008 tensors, data at offset 11024256
 [Load] DiT backend: CPU (CPU threads: 16)
 [WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
 [DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
-[DiT] Encoded: 69 tokens, 1028 nodes, 80 ms
-[DiT] Encoded: 37 tokens, 1028 nodes, 47 ms
+[DiT] Encoded: 69 tokens, 1028 nodes, 79 ms
+[DiT] Encoded: 37 tokens, 1028 nodes, 45 ms
 [DiT] Graph: 1187 nodes, S=156 (P=69, L=37, T=48)
-[DiT] Generated: T=48, 16 evaluations, 4559 ms
-[DiT] Generated: T=48, 16 evaluations, 4562 ms
-[DiT] Generated: T=48, 8 evaluations, 2282 ms
-[DiT] Generated: T=47, 16 evaluations, 4563 ms
+[DiT] Generated: T=48, 16 evaluations, 4800 ms
+[DiT] Generated: T=48, 16 evaluations, 4794 ms
+[DiT] Generated: T=48, 8 evaluations, 2398 ms
+[DiT] Generated: T=47, 16 evaluations, 4793 ms
 [Test-DiT] Wrote the conditions, the velocity, the noise and 4 generations to tmp
 [Parity] prompt-encoder: cos 0.999993 rel rms 3.781e-03 max abs 1.857e-01 OK
 [Parity] lyric-encoder: cos 1.000000 rel rms 8.816e-04 max abs 7.917e-03 OK
@@ -21,4 +24,4 @@ ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
 [Parity] generate: cos 0.999997 rel rms 2.487e-03 max abs 8.753e-03 OK
 [Parity] generate-continue: cos 0.999999 rel rms 1.090e-03 max abs 5.343e-03 OK
 [Parity] generate-euler: cos 0.999999 rel rms 1.663e-03 max abs 3.656e-03 OK
-[Parity] generate-full: cos 0.999997 rel rms 2.458e-03 max abs 7.783e-03 OK
+[Parity] generate-full: cos 0.999997 rel rms 2.458e-03 max abs 7.782e-03 OK

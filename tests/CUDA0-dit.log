@@ -2,12 +2,15 @@
 [transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device of the inputs. This is correct but much slower.
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+load_backend: loaded CUDA backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cuda.so
+load_backend: loaded Vulkan backend from /mnt/workspace/git/acemusic.cpp/build/libggml-vulkan.so
+load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cpu-zen4.so
 [GGUF] ../models/ACE-Music-V1-Flash-dit-BF16.gguf: 1008 tensors, data at offset 11024256
 [Load] DiT backend: CUDA0 (CPU threads: 16)
 [WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
 [DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
-[DiT] Encoded: 69 tokens, 998 nodes, 137 ms
-[DiT] Encoded: 37 tokens, 998 nodes, 7 ms
+[DiT] Encoded: 69 tokens, 998 nodes, 142 ms
+[DiT] Encoded: 37 tokens, 998 nodes, 4 ms
 [DiT] Graph: 1127 nodes, S=156 (P=69, L=37, T=48)
 [DiT] Generated: T=48, 16 evaluations, 73 ms
 [DiT] Generated: T=48, 16 evaluations, 72 ms
