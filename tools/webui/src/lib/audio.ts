@@ -52,3 +52,31 @@ export function findSyncPosition(duration: number, excludeId: number): number {
 	}
 	return -1;
 }
+
+// offsets of the two length fields of a WAV header
+const WAV_RIFF_SIZE_AT = 4;
+const WAV_DATA_SIZE_AT = 40;
+const WAV_HEADER_BYTES = 44;
+const WAV_BLOCK_ALIGN_AT = 32;
+const WAV_LENGTH_UNKNOWN = 0xffffffff;
+
+// The file of a track that still renders, made decodable: a WAV announces an
+// unknown length until the server closes it, so its header gets the length
+// of the samples received, cut to whole frames. Any other file passes as is.
+export function wholeFile(file: ArrayBuffer): ArrayBuffer {
+	const view = new DataView(file);
+	if (
+		file.byteLength < WAV_HEADER_BYTES ||
+		view.getUint32(0) !== 0x52494646 ||
+		view.getUint32(WAV_DATA_SIZE_AT, true) !== WAV_LENGTH_UNKNOWN
+	) {
+		return file;
+	}
+	const align = view.getUint16(WAV_BLOCK_ALIGN_AT, true);
+	const data = Math.floor((file.byteLength - WAV_HEADER_BYTES) / align) * align;
+	const out = file.slice(0, WAV_HEADER_BYTES + data);
+	const header = new DataView(out);
+	header.setUint32(WAV_RIFF_SIZE_AT, WAV_HEADER_BYTES - 8 + data, true);
+	header.setUint32(WAV_DATA_SIZE_AT, data, true);
+	return out;
+}

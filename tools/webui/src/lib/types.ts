@@ -66,6 +66,9 @@ export interface Song {
 	score: string;
 	request: AceRequest;
 	audio: Blob;
+	// set while the track renders, its audio growing: the length its plan
+	// announces in seconds, 0 before the server tells
+	rendering?: number;
 	// raw f32 [T * 128] latents the audio decoder produced this audio from.
 	// Present for songs from /synth and for .vae files opened.
 	latents?: Blob;

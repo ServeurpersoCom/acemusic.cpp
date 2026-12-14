@@ -134,7 +134,11 @@ audio decoder     spectrum prediction and inverse STFT, 48 kHz stereo
 The values a request gives (tempo, key, metre, length) are written into the
 plan as the model writes it. Songs of a batch decode together through the
 language model. The DiT renders in windows of 30.72 s that overlap by
-10.24 s, as the release streams them, or the whole song in one pass.
+10.24 s, or the whole song in one pass. A window renders as soon as its
+music codes exist, while the language model writes the next ones: the
+server streams every track as it renders, and the browser UI plays it and
+draws its waveform meanwhile. Under `--low-vram` the same windows render
+after the last music code.
 
 For scripting without the server, `am-synth` runs the full pipeline from a
 request file:
@@ -219,7 +223,8 @@ Debug:
 | `GET /logs` | Server log as an SSE stream |
 | `POST /synth` | Submit a request (JSON), returns a job id |
 | `POST /transcribe` | Submit a recording (multipart `audio`, optional `melody_only`), returns a job id |
-| `GET /job?id=N` | Job status, `&result=1` fetches the result |
+| `GET /job?id=N` | Job status and, per track, the length in seconds its plan announces, `&result=1` fetches the result |
+| `GET /job?id=N&stream=T` | The audio of track T in the output format, as it renders |
 | `POST /job?id=N&cancel=1` | Cancel a job |
 
 A `/synth` result is `multipart/mixed`: per track its replay request (JSON),

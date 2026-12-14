@@ -7,11 +7,14 @@
 	import {
 		synthSubmit,
 		pollJob,
+		jobState,
+		followTrack,
 		jobResultTracks,
 		cancelJob,
 		vaeDecode,
 		jobResultBlob
 	} from '../lib/api.js';
+	import type { JobTrack } from '../lib/api.js';
 	import { putSong, getAllSongs, saveJob, loadJob, clearJob } from '../lib/db.js';
 	import { num, buildSparse, clearSection, emptyRequest } from '../lib/fields.js';
 	import { SAMPLER_AB3, SAMPLER_EULER } from '../lib/config.js';
@@ -36,18 +39,61 @@
 	// resume a pending job after page reload, or land a fresh submission.
 	// shared tail of both the onMount resume and the generate path.
 	async function landJob(job: PendingJob) {
-		await pollJob(job.id);
-		const tracks = await jobResultTracks(job.id);
-		clearJob();
-		// one card per track. The card keeps the track's replay request:
-		// the plan, the score, the music codes and the exact seeds.
-		const now = Date.now();
+		const request = job.request;
+		const n = (num(request.lm_batch_size) ?? 1) * (num(request.synth_batch_size) ?? 1);
+		// A track gets its card when its audio starts, and the card follows
+		// the audio as it grows. Unsaved cards are those of the job.
+		const followers = Array.from({ length: n }, (_, t) =>
+			followTrack(job.id, t, async (audio) => {
+				const created = job.created + t;
+				const card = app.songs.find((s) => s.created === created);
+				if (card) {
+					card.audio = audio;
+					return;
+				}
+				const { seconds } = await jobState(job.id);
+				if (app.songs.some((s) => s.created === created)) return;
+				app.songs = [
+					{
+						name: n > 1 ? `${job.name} ${t}` : job.name,
+						format: app.format,
+						created,
+						caption: request.caption || '',
+						seed: num(request.lm_seed) ?? 0,
+						duration: 0,
+						score: '',
+						request,
+						audio,
+						rendering: seconds[t] ?? 0
+					},
+					...app.songs
+				];
+			}).catch(() => {})
+		);
+		let tracks: JobTrack[];
+		try {
+			await pollJob(job.id);
+			tracks = await jobResultTracks(job.id);
+			await Promise.all(followers);
+		} catch (e) {
+			app.songs = app.songs.filter((s) => s.id != null);
+			throw e;
+		} finally {
+			clearJob();
+		}
+		// one card per track, in the place of the one that followed it. The
+		// card keeps the track's replay request: the plan, the score, the
+		// music codes and the exact seeds.
 		for (let i = 0; i < tracks.length; i++) {
 			const r = tracks[i].request;
+			const t =
+				((num(r.lm_seed) ?? 0) - (num(request.lm_seed) ?? 0)) *
+					(num(request.synth_batch_size) ?? 1) +
+				((num(r.seed) ?? 0) - (num(request.seed) ?? 0));
 			const song: Song = {
-				name: tracks.length > 1 ? `${job.name} ${i}` : job.name,
+				name: n > 1 ? `${job.name} ${t}` : job.name,
 				format: app.format,
-				created: now + i,
+				created: job.created + t,
 				caption: r.caption || '',
 				seed: r.lm_seed ?? 0,
 				duration: 0,
@@ -249,7 +295,12 @@
 				userSeed != null && userSeed >= 0 ? userSeed : Math.floor(Math.random() * 0x100000000);
 
 			const jobId = await synthSubmit(req, app.format);
-			const job: PendingJob = { id: jobId, name: app.name || 'Untitled', request: req };
+			const job: PendingJob = {
+				id: jobId,
+				name: app.name || 'Untitled',
+				created: Date.now(),
+				request: req
+			};
 			saveJob(job);
 			await landJob(job);
 		} catch (e: unknown) {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick as svelteTick } from 'svelte';
 	import { untrack } from 'svelte';
-	import { WAVEFORM_HEIGHT, WAVEFORM_BINS } from '../lib/config.js';
+	import { WAVEFORM_HEIGHT, WAVEFORM_BINS, STREAM_TAIL_S } from '../lib/config.js';
 	import { app } from '../lib/state.svelte.js';
 	import { putSong } from '../lib/db.js';
 	import type { Song } from '../lib/types.js';
@@ -10,7 +10,8 @@
 		registerPlaying,
 		unregisterPlaying,
 		findSyncPosition,
-		playingCount
+		playingCount,
+		wholeFile
 	} from '../lib/audio.js';
 
 	let {
@@ -46,6 +47,16 @@
 	let playOffset = 0;
 	let playingId = -1;
 
+	// a track that still renders: the audio grows under the playback.
+	// ready: seconds of the decoded audio that may play. next: the source
+	// that takes over when the playing one ends. starved: the playback
+	// reached the end of what is decoded and waits for more.
+	let ready = 0;
+	let sourceEnd = 0;
+	let next: AudioBufferSourceNode | null = null;
+	let nextEnd = 0;
+	let starved = false;
+
 	// pointer state
 	let dragging = false;
 	let dragEdge: 'lo' | 'hi' | 'new' = 'new';
@@ -62,28 +73,12 @@
 		gain.gain.value = untrack(() => app.volume);
 		gain.connect(actx.destination);
 
-		// peaks cache hit: skip decode entirely, draw from cached array
+		// peaks cache hit: draw from the cached array before the decode lands
 		if (song.peaks) {
 			peaks = song.peaks;
 			dur = song.duration;
 			draw();
 		}
-
-		song.audio
-			.arrayBuffer()
-			.then((buf) => actx!.decodeAudioData(buf))
-			.then((buf) => {
-				decoded = buf;
-				dur = buf.duration;
-				if (!song.peaks) {
-					song.peaks = computePeaks(buf, WAVEFORM_BINS);
-					song.duration = buf.duration;
-					if (song.id != null) putSong($state.snapshot(song));
-					peaks = song.peaks;
-					draw();
-				}
-			})
-			.catch(() => {});
 
 		canvas.addEventListener('touchstart', preventTouch, { passive: false });
 		canvas.addEventListener('touchmove', preventTouch, { passive: false });
@@ -116,6 +111,44 @@
 		if (peaks.length > 0) draw();
 	});
 
+	// decode the audio, again every time a track that renders grows
+	$effect(() => {
+		const audio = song.audio;
+		const rendering = song.rendering;
+		let stale = false;
+		audio
+			.arrayBuffer()
+			.then((buf) => getContext().decodeAudioData(wholeFile(buf)))
+			.then((buf) => {
+				if (!stale) land(buf, rendering);
+			})
+			.catch(() => {});
+		return () => {
+			stale = true;
+		};
+	});
+
+	// rendering: the length the plan of a growing track announces, undefined
+	// for a whole song
+	function land(buf: AudioBuffer, rendering: number | undefined) {
+		const growing = rendering !== undefined;
+		decoded = buf;
+		ready = growing ? Math.max(0, buf.duration - STREAM_TAIL_S) : buf.duration;
+		dur = growing ? Math.max(rendering, buf.duration) : buf.duration;
+		if (growing) {
+			peaks = computePeaks(buf, WAVEFORM_BINS, ready, dur);
+		} else if (!song.peaks) {
+			song.peaks = computePeaks(buf, WAVEFORM_BINS, ready, dur);
+			song.duration = buf.duration;
+			if (song.id != null) putSong($state.snapshot(song));
+			peaks = song.peaks;
+		} else {
+			peaks = song.peaks;
+		}
+		draw();
+		if (untrack(() => playing)) extendPlayback();
+	}
+
 	// play/pause
 	$effect(() => {
 		const wantPlay = playing;
@@ -139,14 +172,22 @@
 		}
 	});
 
-	function computePeaks(buf: AudioBuffer, numBins: number): Float32Array {
+	// numBins peaks over `span` seconds, of which the first `seconds` are
+	// read from the buffer
+	function computePeaks(
+		buf: AudioBuffer,
+		numBins: number,
+		seconds: number,
+		span: number
+	): Float32Array {
 		const raw = buf.getChannelData(0);
-		const binSize = Math.floor(raw.length / numBins);
+		const binSize = (span * buf.sampleRate) / numBins;
+		const samples = Math.min(raw.length, Math.floor(seconds * buf.sampleRate));
 		const out = new Float32Array(numBins);
 		for (let i = 0; i < numBins; i++) {
 			let max = 0;
-			const start = i * binSize;
-			const end = Math.min(start + binSize, raw.length);
+			const start = Math.floor(i * binSize);
+			const end = Math.min(Math.floor((i + 1) * binSize), samples);
 			for (let j = start; j < end; j++) {
 				const v = raw[j] < 0 ? -raw[j] : raw[j];
 				if (v > max) max = v;
@@ -161,37 +202,90 @@
 		return playOffset + (actx.currentTime - playAt);
 	}
 
-	function startPlayback(offset: number, when?: number) {
-		stopPlayback();
-		if (!actx || !decoded || !gain) return;
+	// A source that plays the decoded audio from `offset` to the end of what
+	// may play, starting at `when`. Null when nothing may play from there.
+	function schedule(offset: number, when: number): AudioBufferSourceNode | null {
+		if (!actx || !decoded || !gain || ready <= offset) return null;
 		const s = actx.createBufferSource();
 		s.buffer = decoded;
 		s.connect(gain);
-		s.onended = () => {
-			if (source === s) {
-				source = null;
+		s.onended = () => ended(s);
+		s.start(when, offset, ready - offset);
+		return s;
+	}
+
+	// The playing source reached its end: the next one took over at the same
+	// sample, or the playback waits for a track that still renders, or the
+	// song is over
+	function ended(s: AudioBufferSourceNode) {
+		if (source !== s) return;
+		const end = sourceEnd;
+		source = next;
+		sourceEnd = nextEnd;
+		next = null;
+		if (source) return;
+		if (song.rendering !== undefined) {
+			starved = true;
+			time = end;
+			cancelLoop();
+			draw();
+			return;
+		}
+		playing = false;
+		time = 0;
+		if (playingId >= 0) {
+			unregisterPlaying(playingId);
+			playingId = -1;
+		}
+		draw();
+	}
+
+	function startPlayback(offset: number, when?: number) {
+		stopPlayback();
+		if (!actx) return;
+		playOffset = offset;
+		playAt = when ?? actx.currentTime;
+		source = schedule(offset, playAt);
+		sourceEnd = ready;
+		if (!source) {
+			if (song.rendering !== undefined) {
+				starved = true;
+				time = offset;
+			} else {
 				playing = false;
 				time = 0;
-				if (playingId >= 0) {
-					unregisterPlaying(playingId);
-					playingId = -1;
-				}
-				draw();
 			}
-		};
-		playOffset = offset;
-		if (when != null) {
-			playAt = when;
-			s.start(when, offset);
-		} else {
-			playAt = actx.currentTime;
-			s.start(0, offset);
+			return;
 		}
-		source = s;
 		playingId = registerPlaying(dur, currentTime);
 	}
 
+	// More audio decoded under the playback: resume a starved one, or line up
+	// the source that continues the playing one from the sample where it ends
+	function extendPlayback() {
+		if (starved) {
+			startPlayback(time);
+			startLoop();
+			return;
+		}
+		if (!source) return;
+		dropNext();
+		next = schedule(sourceEnd, playAt + (sourceEnd - playOffset));
+		nextEnd = ready;
+	}
+
+	function dropNext() {
+		if (!next) return;
+		next.onended = null;
+		try {
+			next.stop();
+		} catch {}
+		next = null;
+	}
+
 	function stopPlayback() {
+		starved = false;
+		dropNext();
 		if (playingId >= 0) {
 			unregisterPlaying(playingId);
 			playingId = -1;

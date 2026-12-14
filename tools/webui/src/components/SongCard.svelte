@@ -183,16 +183,18 @@
 			{/if}
 		</button>
 		<span class="card-name">{song.name}</span>
-		<Menu items={actionItems}>
-			{#snippet trigger()}<ChevronDown size={14} /> Menu{/snippet}
-		</Menu>
-		<button
-			class="icon-btn"
-			onclick={toggleFavorite}
-			title={song.favorite ? 'Unfavorite' : 'Favorite'}
-		>
-			<Heart size={14} fill={song.favorite ? 'currentColor' : 'none'} />
-		</button>
+		{#if song.rendering === undefined}
+			<Menu items={actionItems}>
+				{#snippet trigger()}<ChevronDown size={14} /> Menu{/snippet}
+			</Menu>
+			<button
+				class="icon-btn"
+				onclick={toggleFavorite}
+				title={song.favorite ? 'Unfavorite' : 'Favorite'}
+			>
+				<Heart size={14} fill={song.favorite ? 'currentColor' : 'none'} />
+			</button>
+		{/if}
 	</div>
 	<Waveform {song} bind:playing bind:time bind:dur />
 	<div class="card-footer">

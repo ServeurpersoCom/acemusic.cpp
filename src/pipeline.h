@@ -50,6 +50,7 @@ struct AcePipeline {
 };
 
 struct AceSong {
+    int                track;    // its number in the batch, song-major
     std::string        plan;     // the fields of the plan, without the tags around them
     std::string        score;    // ABC without its closing tag, empty without one
     std::vector<int>   codes;    // music codes, one per frame
@@ -271,6 +272,8 @@ static bool pipeline_job(const AceRequest & r, LMJob * job) {
 // What a caller receives while the tracks render. A track is numbered song-major over
 // the whole batch, also when a song before it fails.
 struct AceSink {
+    // a track starts to render: the length its plan announces, in seconds
+    void (*begin)(void * data, int track, double seconds);
     // samples of a track that became final, in the order of the song
     void (*audio)(void * data, int track, const float * left, const float * right, size_t n);
     void * data;
@@ -314,6 +317,9 @@ static bool pipeline_render(void * data, int index, const LMSong & song, bool cl
                     return false;
                 }
                 x->encoded[(size_t) index] = true;
+                for (int k = 0; x->sink && k < x->variations; k++) {
+                    x->sink->begin(x->sink->data, index * x->variations + k, song.condition.duration);
+                }
             }
             const size_t done = s.audio[0].size();
             if (!(x->whole ? render_whole(x->dit, x->dec, c, song.codes.data(), n, params, &s) :
@@ -430,6 +436,7 @@ static bool pipeline_generate(AcePipeline *          p,
         for (int j = 0; j < r.synth_batch_size; j++) {
             RenderStream & s = render.streams[i * (size_t) r.synth_batch_size + (size_t) j];
             AceSong        track;
+            track.track   = (int) i * r.synth_batch_size + j;
             track.plan    = lm_plan_body(song.plan);
             track.score   = song.score;
             track.codes   = song.codes;

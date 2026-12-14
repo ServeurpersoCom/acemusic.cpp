@@ -179,8 +179,8 @@ int main(int argc, char ** argv) {
     const int M = r.synth_batch_size;
     for (size_t t = 0; t < songs.size(); t++) {
         AceSong &   song  = songs[t];
-        int         i     = (int) t / M;
-        int         j     = (int) t % M;
+        int         i     = song.track / M;
+        int         j     = song.track % M;
         bool        batch = songs.size() > 1;
         std::string path  = batch ? indexed(target, i, j) : target;
         std::string csv   = pipeline_format_tokens(song.codes);

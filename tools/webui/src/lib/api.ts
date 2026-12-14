@@ -1,5 +1,5 @@
 import type { AceRequest, AceProps } from './types.js';
-import { FETCH_TIMEOUT_MS, JOB_POLL_MS } from './config.js';
+import { FETCH_TIMEOUT_MS, JOB_POLL_MS, STREAM_UPDATE_MS } from './config.js';
 
 // shared: submit a request and return the job ID
 async function submitJob(url: string, init: RequestInit): Promise<string> {
@@ -60,14 +60,48 @@ export async function jobResultBlob(id: string): Promise<Blob> {
 	return res.blob();
 }
 
-// GET /job?id=X: poll job status
-export async function jobStatus(id: string): Promise<string> {
+// GET /job?id=X: the status of a job and, per track, the length its plan
+// announces in seconds once the track renders, 0 before
+export interface JobState {
+	status: string;
+	seconds: number[];
+}
+
+export async function jobState(id: string): Promise<JobState> {
 	const res = await fetch(`job?id=${encodeURIComponent(id)}`, {
 		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
 	});
 	if (!res.ok) throw new Error(`${res.status} Job not found`);
-	const data = await res.json();
-	return data.status;
+	return res.json();
+}
+
+// GET /job?id=X&stream=T: follow the audio of a track while it renders.
+// onAudio receives the file so far, at most every STREAM_UPDATE_MS, and the
+// whole file once the server closes it.
+export async function followTrack(
+	id: string,
+	track: number,
+	onAudio: (file: Blob) => void
+): Promise<void> {
+	const res = await fetch(`job?id=${encodeURIComponent(id)}&stream=${track}`);
+	if (!res.ok || !res.body) throw new Error(`${res.status} Track not found`);
+	const type = res.headers.get('Content-Type') || '';
+	const reader = res.body.getReader();
+	const chunks: Uint8Array<ArrayBuffer>[] = [];
+	let shown = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (value) chunks.push(value);
+		const now = performance.now();
+		if (value && (done || now - shown >= STREAM_UPDATE_MS)) {
+			shown = now;
+			onAudio(new Blob(chunks, { type }));
+		}
+		if (done) {
+			onAudio(new Blob(chunks, { type }));
+			return;
+		}
+	}
 }
 
 // poll until done, throws on failure or cancel.
@@ -78,7 +112,7 @@ export async function jobStatus(id: string): Promise<string> {
 export async function pollJob(id: string): Promise<void> {
 	for (;;) {
 		try {
-			const status = await jobStatus(id);
+			const { status } = await jobState(id);
 			if (status === 'done') return;
 			if (status === 'failed') throw new Error('Generation failed');
 			if (status === 'cancelled') throw new Error('Cancelled');

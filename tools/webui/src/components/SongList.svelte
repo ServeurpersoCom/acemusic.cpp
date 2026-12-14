@@ -5,7 +5,7 @@
 </script>
 
 <div class="song-list">
-	{#each app.songs as song (song.id)}
+	{#each app.songs as song (song.created)}
 		<SongCard {song} />
 	{/each}
 	<LogCard />

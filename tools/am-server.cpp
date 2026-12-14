@@ -5,6 +5,7 @@
 // client polls the job and fetches its result, which pairs a replay request
 // with its audio: the replay carries the plan, the score, the music codes and
 // the resolved seeds, so re-rendering never pays the autoregression again.
+// Meanwhile the client may follow the audio of every track as it renders.
 //
 // The binary orchestrates only: generation, cancellation and encoding all
 // live in src/.
@@ -163,6 +164,17 @@ static const std::string MULTIPART_MIME = std::string("multipart/mixed; boundary
 // the result. the client polls GET /job?id=N until done, then fetches
 // the result with GET /job?id=N&result=1.
 // cancel: POST /job?id=N&cancel=1 sets the per-job flag.
+// The audio of a track, encoded in the output format of the request while
+// the track renders: the worker hands over samples, a thread of its own
+// encodes them, a reader follows the bytes.
+struct JobTrack {
+    AudioStream        encoder;
+    double             seconds = 0;  // the length its plan announces, 0: not rendering yet
+    std::vector<float> left, right;  // samples waiting for the encoder
+    std::string        bytes;        // the file so far
+    std::thread        thread;
+};
+
 enum class JobStatus : int {
     RUNNING   = 0,
     DONE      = 1,
@@ -176,6 +188,16 @@ struct Job {
     std::string            result_body;
     std::string            result_mime;
     std::atomic<bool>      cancel{ false };
+
+    // the audio of every track, song-major. guarded by mtx_audio: an encoder
+    // waits on cv_audio for samples until audio_closed, a reader for the
+    // bytes after those it has until audio_done.
+    std::mutex              mtx_audio;
+    std::condition_variable cv_audio;
+    std::vector<JobTrack>   tracks;
+    std::string             audio_mime;
+    bool                    audio_closed = false;  // no sample will follow
+    bool                    audio_done   = false;  // every file is whole
 
     // memory ordering contract: result_body and result_mime are written
     // before status is stored (seq_cst). the client loads status (seq_cst)
@@ -546,57 +568,167 @@ static void run_transcribe(std::shared_ptr<Job> job, std::vector<float> audio, b
     job->status.store(JobStatus::DONE);
 }
 
-// The audio part of a track, encoded in the output format of the request
-static std::string encode_audio(const AceRequest & request, const std::vector<float> & audio, int T_audio) {
+// Open the audio of n tracks in the output format of the request
+static bool job_open_audio(Job * job, const AceRequest & request, int n) {
     bool      is_mp3  = false;
     WavFormat wav_fmt = WAV_S16;
     audio_parse_format(request.output_format.c_str(), is_mp3, wav_fmt);
-    return is_mp3 ? audio_encode_mp3(audio.data(), T_audio, AUDIO_DECODER_SAMPLE_RATE, request.mp3_bitrate) :
-                    audio_encode_wav(audio.data(), T_audio, AUDIO_DECODER_SAMPLE_RATE, wav_fmt);
+    job->audio_mime = is_mp3 ? "audio/mpeg" : "audio/wav";
+    job->tracks     = std::vector<JobTrack>((size_t) n);
+    for (JobTrack & track : job->tracks) {
+        if (!audio_stream_open(&track.encoder, is_mp3, wav_fmt, AUDIO_DECODER_SAMPLE_RATE, request.mp3_bitrate,
+                               &track.bytes)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Encoder of a track: encode the samples as they come, finish the file after the last
+static void job_encode_main(Job * job, JobTrack * track) {
+    std::unique_lock<std::mutex> lock(job->mtx_audio);
+    for (;;) {
+        job->cv_audio.wait(lock, [&] { return !track->left.empty() || job->audio_closed; });
+        if (track->left.empty()) {
+            break;
+        }
+        std::vector<float> left, right;
+        left.swap(track->left);
+        right.swap(track->right);
+        lock.unlock();
+        std::string bytes;
+        audio_stream_feed(&track->encoder, left.data(), right.data(), left.size(), &bytes);
+        lock.lock();
+        track->bytes += bytes;
+        job->cv_audio.notify_all();
+    }
+    audio_stream_close(&track->encoder, &track->bytes);
+}
+
+static void job_start_audio(Job * job) {
+    for (JobTrack & track : job->tracks) {
+        track.thread = std::thread(job_encode_main, job, &track);
+    }
+}
+
+// Sink of the pipeline: a track starts to render
+static void job_begin_audio(void * data, int track, double seconds) {
+    Job *                       job = (Job *) data;
+    std::lock_guard<std::mutex> lock(job->mtx_audio);
+    job->tracks[(size_t) track].seconds = seconds;
+}
+
+// Sink of the pipeline: the samples of a track that became final
+static void job_feed_audio(void * data, int track, const float * left, const float * right, size_t n) {
+    Job *                       job = (Job *) data;
+    JobTrack &                  t   = job->tracks[(size_t) track];
+    std::lock_guard<std::mutex> lock(job->mtx_audio);
+    t.left.insert(t.left.end(), left, left + n);
+    t.right.insert(t.right.end(), right, right + n);
+    job->cv_audio.notify_all();
+}
+
+// Let every encoder finish its file, then release the readers
+static void job_close_audio(Job * job) {
+    {
+        std::lock_guard<std::mutex> lock(job->mtx_audio);
+        job->audio_closed = true;
+        job->cv_audio.notify_all();
+    }
+    for (JobTrack & track : job->tracks) {
+        track.thread.join();
+    }
+    std::lock_guard<std::mutex> lock(job->mtx_audio);
+    job->audio_done = true;
+    job->cv_audio.notify_all();
+}
+
+// GET /job?id=N: the status of a job and, per track, the length its plan
+// announces once the track renders
+static std::string job_status_json(Job * job) {
+    yyjson_mut_doc * doc  = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val * root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_str(doc, root, "status", job_status_str(job->status.load()));
+    yyjson_mut_val * seconds = yyjson_mut_obj_add_arr(doc, root, "seconds");
+    {
+        std::lock_guard<std::mutex> lock(job->mtx_audio);
+        for (const JobTrack & track : job->tracks) {
+            yyjson_mut_arr_add_real(doc, seconds, track.seconds);
+        }
+    }
+    char *      json = yyjson_mut_write(doc, 0, NULL);
+    std::string out  = json ? json : "{}";
+    if (json) {
+        free(json);
+    }
+    yyjson_mut_doc_free(doc);
+    return out;
+}
+
+// GET /job?id=N&stream=T: the audio of a track as it renders, then the end
+// of the file when the generation ends
+static void handle_stream(std::shared_ptr<Job> job, size_t track, httplib::Response & res) {
+    res.set_header("Cache-Control", "no-cache");
+    res.set_header("X-Accel-Buffering", "no");
+    res.set_chunked_content_provider(
+        job->audio_mime, [job, track, cursor = size_t(0)](size_t, httplib::DataSink & sink) mutable -> bool {
+            std::unique_lock<std::mutex> lock(job->mtx_audio);
+            const std::string &          bytes = job->tracks[track].bytes;
+            if (cursor == bytes.size() && !job->audio_done) {
+                job->cv_audio.wait_for(lock, std::chrono::seconds(2));
+            }
+            std::string chunk = bytes.substr(cursor);
+            bool        done  = job->audio_done;
+            lock.unlock();
+            cursor += chunk.size();
+            if (!chunk.empty() && !sink.write(chunk.data(), chunk.size())) {
+                return false;
+            }
+            if (done) {
+                sink.done();
+            }
+            return true;
+        });
 }
 
 // Decode worker: uploaded latents become audio in the output format of the
 // request
 static void run_vae_decode(std::shared_ptr<Job> job, AceRequest request, std::vector<float> latents, int T_lat) {
     active_job_set(job);
+    job_start_audio(job.get());
     fprintf(stderr, "[Server] VAE decode job %s: %d latent frames\n", job->id.c_str(), T_lat);
     std::vector<float> audio;
     int                T_audio = 0;
     bool               ok      = pipeline_decode(&g_pipeline, latents.data(), T_lat, &audio, &T_audio);
-    std::string        audio_part;
     if (ok) {
-        audio_part = encode_audio(request, audio, T_audio);
-        ok         = !audio_part.empty();
+        job_feed_audio(job.get(), 0, audio.data(), audio.data() + T_audio, (size_t) T_audio);
     }
+    job_close_audio(job.get());
     active_job_set(nullptr);
     if (!ok) {
         job->status.store(job->cancel.load() ? JobStatus::CANCELLED : JobStatus::FAILED);
         return;
     }
-    bool      is_mp3  = false;
-    WavFormat wav_fmt = WAV_S16;
-    audio_parse_format(request.output_format.c_str(), is_mp3, wav_fmt);
-    job->result_body = std::move(audio_part);
-    job->result_mime = is_mp3 ? "audio/mpeg" : "audio/wav";
+    job->result_body = std::move(job->tracks[0].bytes);
+    job->result_mime = job->audio_mime;
     job->status.store(JobStatus::DONE);
 }
 
 static void run_job(std::shared_ptr<Job> job, AceRequest request) {
     active_job_set(job);
+    job_start_audio(job.get());
     fprintf(stderr, "[Server] Job %s: %s\n", job->id.c_str(), request_to_json(&request).c_str());
 
     std::vector<AceSong> songs;
-    bool ok = pipeline_generate(&g_pipeline, request, &songs, nullptr, server_cancel_job, (void *) &job->cancel);
-
+    AceSink              sink = { job_begin_audio, job_feed_audio, job.get() };
+    bool ok = pipeline_generate(&g_pipeline, request, &songs, &sink, server_cancel_job, (void *) &job->cancel);
+    job_close_audio(job.get());
+    active_job_set(nullptr);
     if (!ok) {
-        active_job_set(nullptr);
         job->status.store(job->cancel.load() ? JobStatus::CANCELLED : JobStatus::FAILED);
         return;
     }
-
-    bool      is_mp3  = false;
-    WavFormat wav_fmt = WAV_S16;
-    audio_parse_format(request.output_format.c_str(), is_mp3, wav_fmt);
 
     // One part triple per track, song-major. The replay request of a track
     // carries its plan, its score, its music codes and the seeds it consumed,
@@ -605,22 +737,15 @@ static void run_job(std::shared_ptr<Job> job, AceRequest request) {
     std::vector<std::string>        audio_parts;
     std::vector<std::string>        request_parts;
     std::vector<std::vector<float>> latents;
-    for (size_t t = 0; t < songs.size(); t++) {
-        AceSong & song = songs[t];
-        audio_parts.push_back(encode_audio(request, song.audio, song.T_audio));
-        if (audio_parts.back().empty()) {
-            active_job_set(nullptr);
-            job->status.store(JobStatus::FAILED);
-            return;
-        }
+    for (AceSong & song : songs) {
+        audio_parts.push_back(job->tracks[(size_t) song.track].bytes);
         AceRequest replay = request_replay(request, song.plan, song.score, pipeline_format_tokens(song.codes),
-                                           (int) t / M, (int) t % M);
+                                           song.track / M, song.track % M);
         request_parts.push_back(request_to_json(&replay));
         latents.push_back(std::move(song.latents));
     }
 
-    active_job_set(nullptr);
-    job->result_body = multipart_build_tracks(request_parts, audio_parts, is_mp3 ? "audio/mpeg" : "audio/wav", latents);
+    job->result_body = multipart_build_tracks(request_parts, audio_parts, job->audio_mime.c_str(), latents);
     job->result_mime = MULTIPART_MIME;
     job->status.store(JobStatus::DONE);
 }
@@ -755,6 +880,11 @@ int main(int argc, char ** argv) {
             return;
         }
         auto job = job_create();
+        if (!job_open_audio(job.get(), request, request.lm_batch_size * request.synth_batch_size)) {
+            res.status = 400;
+            res.set_content(json_string("error", "cannot encode this output format"), "application/json");
+            return;
+        }
         work_push([job, request] { run_job(job, request); });
         res.set_content(json_string("id", job->id), "application/json");
     });
@@ -818,6 +948,11 @@ int main(int argc, char ** argv) {
         std::vector<float> latents((size_t) T_lat * VAE_LATENT_CHANNELS);
         memcpy(latents.data(), file.data(), file.size());
         auto job = job_create();
+        if (!job_open_audio(job.get(), request, 1)) {
+            res.status = 400;
+            res.set_content(json_string("error", "cannot encode this output format"), "application/json");
+            return;
+        }
         work_push([job, request, latents, T_lat] { run_vae_decode(job, request, latents, T_lat); });
         res.set_content(json_string("id", job->id), "application/json");
     });
@@ -829,9 +964,19 @@ int main(int argc, char ** argv) {
             res.set_content(json_string("error", "job not found"), "application/json");
             return;
         }
+        if (req.has_param("stream")) {
+            size_t track = (size_t) atoi(req.get_param_value("stream").c_str());
+            if (track >= job->tracks.size()) {
+                res.status = 404;
+                res.set_content(json_string("error", "track not found"), "application/json");
+                return;
+            }
+            handle_stream(job, track, res);
+            return;
+        }
         JobStatus status = job->status.load();
         if (!req.has_param("result")) {
-            res.set_content(json_string("status", job_status_str(status)), "application/json");
+            res.set_content(job_status_json(job.get()), "application/json");
             return;
         }
         if (status != JobStatus::DONE) {

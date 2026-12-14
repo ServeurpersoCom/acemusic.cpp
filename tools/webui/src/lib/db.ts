@@ -60,6 +60,7 @@ export function deleteSong(id: number): Promise<void> {
 export interface PendingJob {
 	id: string;
 	name: string;
+	created: number; // track t is the card created at created + t
 	request: AceRequest;
 }
 

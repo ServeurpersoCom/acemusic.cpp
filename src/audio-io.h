@@ -663,6 +663,70 @@ static bool audio_write_mp3(const char * path, const float * audio, int T_audio,
     return true;
 }
 
+// A file encoded as its samples arrive, MP3 or WAV: every call appends to
+// the file, which is whole once closed. Until then the header of a WAV
+// announces an unknown length.
+static const uint32_t WAV_LENGTH_UNKNOWN = 0xFFFFFFFF;
+static const size_t   WAV_HEADER_BYTES   = 44;
+static const size_t   WAV_RIFF_SIZE_AT   = 4;   // offset of the RIFF chunk size
+static const size_t   WAV_DATA_SIZE_AT   = 40;  // offset of the data chunk size
+
+struct AudioStream {
+    mp3enc_t * mp3;  // NULL: WAV
+    WavFormat  wav_fmt;
+    int        sr;
+};
+
+static void audio_stream_wav_sizes(std::string * file, uint32_t riff, uint32_t data) {
+    char * p = &(*file)[WAV_RIFF_SIZE_AT];
+    wav_write_u32le(p, riff);
+    p = &(*file)[WAV_DATA_SIZE_AT];
+    wav_write_u32le(p, data);
+}
+
+// Start an empty file. sr of an MP3 must be 32000, 44100 or 48000. Returns false on error.
+static bool audio_stream_open(AudioStream * s, bool is_mp3, WavFormat wav_fmt, int sr, int kbps, std::string * file) {
+    file->clear();
+    s->mp3     = NULL;
+    s->wav_fmt = wav_fmt;
+    s->sr      = sr;
+    if (is_mp3) {
+        s->mp3 = mp3enc_init(sr, 2, kbps);
+        return s->mp3 != NULL;
+    }
+    *file = audio_encode_wav(NULL, 0, sr, wav_fmt);
+    audio_stream_wav_sizes(file, WAV_LENGTH_UNKNOWN, WAV_LENGTH_UNKNOWN);
+    return true;
+}
+
+// Append what n samples per channel encode to. out may be a piece of the file that the
+// caller appends to it.
+static void audio_stream_feed(AudioStream * s, const float * left, const float * right, size_t n, std::string * out) {
+    std::vector<float> planar(left, left + n);
+    planar.insert(planar.end(), right, right + n);
+    if (s->mp3) {
+        int             size = 0;
+        const uint8_t * mp3  = mp3enc_encode(s->mp3, planar.data(), (int) n, &size);
+        out->append((const char *) mp3, (size_t) size);
+        return;
+    }
+    out->append(audio_encode_wav(planar.data(), (int) n, s->sr, s->wav_fmt), WAV_HEADER_BYTES, std::string::npos);
+}
+
+// Finish the file, given whole: the last frames of an MP3, the lengths of a WAV
+static void audio_stream_close(AudioStream * s, std::string * file) {
+    if (s->mp3) {
+        int             size = 0;
+        const uint8_t * mp3  = mp3enc_flush(s->mp3, &size);
+        file->append((const char *) mp3, (size_t) size);
+        mp3enc_free(s->mp3);
+        s->mp3 = NULL;
+        return;
+    }
+    const uint32_t data = (uint32_t) (file->size() - WAV_HEADER_BYTES);
+    audio_stream_wav_sizes(file, data + (uint32_t) (WAV_HEADER_BYTES - 8), data);
+}
+
 // Write planar stereo audio in the requested output format.
 static bool audio_write(const char *  path,
                         const float * audio,
