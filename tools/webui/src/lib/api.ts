@@ -53,13 +53,6 @@ export function vaeDecode(latents: Blob, request: AceRequest, format: string): P
 	return submitJob('vae', { method: 'POST', body: form });
 }
 
-// GET /job?id=X&result=1 of a /vae job: the audio of the decode
-export async function jobResultBlob(id: string): Promise<Blob> {
-	const res = await fetch(`job?id=${encodeURIComponent(id)}&result=1`);
-	if (!res.ok) throw new Error(`${res.status} Result not ready`);
-	return res.blob();
-}
-
 // GET /job?id=X: the status of a job and, per track, the length its plan
 // announces in seconds once the track renders, 0 before
 export interface JobState {
@@ -77,13 +70,13 @@ export async function jobState(id: string): Promise<JobState> {
 
 // GET /job?id=X&stream=T: follow the audio of a track while it renders.
 // onAudio receives the file so far STREAM_UPDATE_MS after bytes arrive, so
-// the pieces of one burst land together, and the whole file once the
-// server closes it.
+// the pieces of one burst land together. Returns the whole file once the
+// server closes it: the audio of a job comes from here alone.
 export async function followTrack(
 	id: string,
 	track: number,
-	onAudio: (file: Blob) => void
-): Promise<void> {
+	onAudio?: (file: Blob) => void
+): Promise<Blob> {
 	const res = await fetch(`job?id=${encodeURIComponent(id)}&stream=${track}`);
 	if (!res.ok || !res.body) throw new Error(`${res.status} Track not found`);
 	const type = res.headers.get('Content-Type') || '';
@@ -94,11 +87,10 @@ export async function followTrack(
 		const { done, value } = await reader.read();
 		if (done) {
 			clearTimeout(pending);
-			onAudio(new Blob(chunks, { type }));
-			return;
+			return new Blob(chunks, { type });
 		}
 		chunks.push(value);
-		if (!pending) {
+		if (onAudio && !pending) {
 			pending = window.setTimeout(() => {
 				pending = 0;
 				onAudio(new Blob(chunks, { type }));
@@ -130,22 +122,17 @@ export async function pollJob(id: string): Promise<void> {
 	}
 }
 
-// GET /job?id=X&result=1: fetch the WAV result
-// GET /job?id=X&result=1: fetch job result. Batch jobs reply
-// multipart/mixed with one audio part per track in song-major order;
-// single-track jobs reply with the raw audio body.
-// One rendered track: its audio, its latents and the replay request the
-// server pairs with it (semantic_tokens + exact seed, replays the track
+// One rendered track: its latents and the replay request the server pairs
+// with it (plan, score, music codes and exact seeds, replays the track
 // deterministically)
 export interface JobTrack {
 	request: AceRequest;
-	audio: Blob;
 	latents: Blob;
 }
 
 // GET /job?id=X&result=1: the finished tracks of a job. The response is
-// multipart/mixed, per track one JSON replay request part, one audio part
-// and one application/octet-stream latent part, in song-major order.
+// multipart/mixed, per track one JSON replay request part and one
+// application/octet-stream latent part, in song-major order.
 export async function jobResultTracks(id: string): Promise<JobTrack[]> {
 	const res = await fetch(`job?id=${encodeURIComponent(id)}&result=1`);
 	if (!res.ok) throw new Error(`${res.status} Result not ready`);
@@ -156,16 +143,12 @@ export async function jobResultTracks(id: string): Promise<JobTrack[]> {
 
 	const tracks: JobTrack[] = [];
 	let request: AceRequest | null = null;
-	let audio: Blob | null = null;
 	for (const part of parts) {
 		if (part.type === 'application/json') {
 			request = JSON.parse(await part.text()) as AceRequest;
-		} else if (part.type === 'application/octet-stream') {
-			if (request && audio) tracks.push({ request, audio, latents: part });
+		} else if (request) {
+			tracks.push({ request, latents: part });
 			request = null;
-			audio = null;
-		} else {
-			audio = part;
 		}
 	}
 	return tracks;

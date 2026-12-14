@@ -224,11 +224,12 @@ Debug:
 | `POST /synth` | Submit a request (JSON), returns a job id |
 | `POST /transcribe` | Submit a recording (multipart `audio`, optional `melody_only`), returns a job id |
 | `GET /job?id=N` | Job status and, per track, the length in seconds its plan announces, `&result=1` fetches the result |
-| `GET /job?id=N&stream=T` | The audio of track T in the output format, as it renders |
+| `GET /job?id=N&stream=T` | The audio of track T in the output format, as it renders, then the whole file |
 | `POST /job?id=N&cancel=1` | Cancel a job |
 
-A `/synth` result is `multipart/mixed`: per track its replay request (JSON),
-its audio and its latents (raw f32, 128 per frame).
+A `/synth` result is `multipart/mixed`: per track its replay request (JSON)
+and its latents (raw f32, 128 per frame). The audio of a job is the stream
+of its tracks, never part of its result.
 
 ## Tests
 

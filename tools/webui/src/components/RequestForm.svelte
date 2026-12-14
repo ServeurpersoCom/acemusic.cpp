@@ -11,8 +11,7 @@
 		followTrack,
 		jobResultTracks,
 		cancelJob,
-		vaeDecode,
-		jobResultBlob
+		vaeDecode
 	} from '../lib/api.js';
 	import type { JobTrack } from '../lib/api.js';
 	import { putSong, getAllSongs, saveJob, loadJob, clearJob } from '../lib/db.js';
@@ -43,38 +42,41 @@
 		const n = (num(request.lm_batch_size) ?? 1) * (num(request.synth_batch_size) ?? 1);
 		// A track gets its card when its audio starts, and the card follows
 		// the audio as it grows. Unsaved cards are those of the job.
+		const show = async (t: number, file: Blob) => {
+			const created = job.created + t;
+			const card = app.songs.find((s) => s.created === created);
+			if (card) {
+				card.audio = file;
+				return;
+			}
+			const { seconds } = await jobState(job.id);
+			if (app.songs.some((s) => s.created === created)) return;
+			app.songs = [
+				{
+					name: n > 1 ? `${job.name} ${t}` : job.name,
+					format: app.format,
+					created,
+					caption: request.caption || '',
+					seed: num(request.lm_seed) ?? 0,
+					duration: 0,
+					score: '',
+					request,
+					audio: file,
+					rendering: seconds[t] ?? 0
+				},
+				...app.songs
+			];
+		};
 		const followers = Array.from({ length: n }, (_, t) =>
-			followTrack(job.id, t, async (audio) => {
-				const created = job.created + t;
-				const card = app.songs.find((s) => s.created === created);
-				if (card) {
-					card.audio = audio;
-					return;
-				}
-				const { seconds } = await jobState(job.id);
-				if (app.songs.some((s) => s.created === created)) return;
-				app.songs = [
-					{
-						name: n > 1 ? `${job.name} ${t}` : job.name,
-						format: app.format,
-						created,
-						caption: request.caption || '',
-						seed: num(request.lm_seed) ?? 0,
-						duration: 0,
-						score: '',
-						request,
-						audio,
-						rendering: seconds[t] ?? 0
-					},
-					...app.songs
-				];
-			}).catch(() => {})
+			followTrack(job.id, t, (file) => show(t, file))
 		);
 		let tracks: JobTrack[];
+		let audio: Blob[];
 		try {
 			await pollJob(job.id);
 			tracks = await jobResultTracks(job.id);
-			await Promise.all(followers);
+			// a stream that broke is read again, the server keeps the file
+			audio = await Promise.all(followers.map((f, t) => f.catch(() => followTrack(job.id, t))));
 		} catch (e) {
 			app.songs = app.songs.filter((s) => s.id != null);
 			throw e;
@@ -99,7 +101,7 @@
 				duration: 0,
 				score: r.score || '',
 				request: r,
-				audio: tracks[i].audio,
+				audio: audio[t],
 				latents: tracks[i].latents
 			};
 			song.id = await putSong(song);
@@ -251,7 +253,7 @@
 				duration: 0,
 				score: '',
 				request: emptyRequest(),
-				audio: await jobResultBlob(jobId),
+				audio: await followTrack(jobId, 0),
 				latents
 			};
 			song.id = await putSong(song);

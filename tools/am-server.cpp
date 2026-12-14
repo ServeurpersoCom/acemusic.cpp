@@ -2,10 +2,10 @@
 //
 // The compute endpoint creates a job and returns its ID immediately. A single
 // worker thread owns the resident models and runs jobs in FIFO order. The
-// client polls the job and fetches its result, which pairs a replay request
-// with its audio: the replay carries the plan, the score, the music codes and
-// the resolved seeds, so re-rendering never pays the autoregression again.
-// Meanwhile the client may follow the audio of every track as it renders.
+// client follows the audio of every track as it renders, polls the job and
+// fetches its result, the replay request of every track: the replay carries
+// the plan, the score, the music codes and the resolved seeds, so
+// re-rendering never pays the autoregression again.
 //
 // The binary orchestrates only: generation, cancellation and encoding all
 // live in src/.
@@ -100,50 +100,39 @@ static void fd_close(int fd) {
 static httplib::Server * g_svr = nullptr;
 
 // Build a multipart/mixed body with, per rendered track, its JSON replay
-// request part, its audio part and its latent part (raw f32 [T, 128] time
-// major). The boundary is fixed; the client splits on it and types parts by
-// their header.
+// request part and its latent part (raw f32 [T, 128] time major). The
+// boundary is fixed; the client splits on it and types parts by their
+// header.
 static const char * MULTIPART_BOUNDARY = "acemusic-batch-boundary";
 
 static std::string multipart_build_tracks(const std::vector<std::string> &        request_parts,
-                                          const std::vector<std::string> &        audio_parts,
-                                          const char *                            audio_mime,
                                           const std::vector<std::vector<float>> & latents) {
     // One set of literal fragments sizes the body exactly and builds it:
-    // audio parts weigh tens of MB, growing the string through repeated
-    // appends would reallocate and copy them
-    const char * dash       = "--";
-    const char * json_head  = "\r\nContent-Type: application/json\r\n\r\n";
-    const char * audio_head = "\r\nContent-Type: ";
+    // latent parts weigh MB, growing the string through repeated appends
+    // would reallocate and copy them
+    const char * dash      = "--";
+    const char * json_head = "\r\nContent-Type: application/json\r\n\r\n";
     const char * latent_head =
         "\r\nContent-Type: application/octet-stream\r\n"
         "Content-Disposition: form-data; name=\"latent\"\r\n\r\n";
-    const char * head_end  = "\r\n\r\n";
     const char * crlf      = "\r\n";
     const char * close_end = "--\r\n";
 
     const size_t boundary_len = strlen(MULTIPART_BOUNDARY);
-    const size_t per_track    = 3 * strlen(dash) + 3 * boundary_len + strlen(json_head) + 3 * strlen(crlf) +
-                             strlen(audio_head) + strlen(audio_mime) + strlen(head_end) + strlen(latent_head);
+    const size_t per_track =
+        2 * strlen(dash) + 2 * boundary_len + strlen(json_head) + 2 * strlen(crlf) + strlen(latent_head);
     size_t total = strlen(dash) + boundary_len + strlen(close_end);
-    for (size_t i = 0; i < audio_parts.size(); i++) {
-        total += per_track + request_parts[i].size() + audio_parts[i].size() + latents[i].size() * sizeof(float);
+    for (size_t i = 0; i < request_parts.size(); i++) {
+        total += per_track + request_parts[i].size() + latents[i].size() * sizeof(float);
     }
 
     std::string body;
     body.reserve(total);
-    for (size_t i = 0; i < audio_parts.size(); i++) {
+    for (size_t i = 0; i < request_parts.size(); i++) {
         body += dash;
         body += MULTIPART_BOUNDARY;
         body += json_head;
         body += request_parts[i];
-        body += crlf;
-        body += dash;
-        body += MULTIPART_BOUNDARY;
-        body += audio_head;
-        body += audio_mime;
-        body += head_end;
-        body += audio_parts[i];
         body += crlf;
         body += dash;
         body += MULTIPART_BOUNDARY;
@@ -162,7 +151,8 @@ static const std::string MULTIPART_MIME = std::string("multipart/mixed; boundary
 // job system: the compute endpoint creates a job and returns its ID
 // immediately. the worker thread processes jobs in FIFO order, stores
 // the result. the client polls GET /job?id=N until done, then fetches
-// the result with GET /job?id=N&result=1.
+// the result with GET /job?id=N&result=1. the audio of a job is never in
+// its result: it is the stream of its tracks, GET /job?id=N&stream=T.
 // cancel: POST /job?id=N&cancel=1 sets the per-job flag.
 // The audio of a track, encoded in the output format of the request while
 // the track renders: the worker encodes the samples, a reader follows the
@@ -674,8 +664,6 @@ static void run_vae_decode(std::shared_ptr<Job> job, AceRequest request, std::ve
         job->status.store(job->cancel.load() ? JobStatus::CANCELLED : JobStatus::FAILED);
         return;
     }
-    job->result_body = std::move(job->tracks[0].bytes);
-    job->result_mime = job->audio_mime;
     job->status.store(JobStatus::DONE);
 }
 
@@ -693,22 +681,20 @@ static void run_job(std::shared_ptr<Job> job, AceRequest request) {
         return;
     }
 
-    // One part triple per track, song-major. The replay request of a track
+    // One part pair per track, song-major. The replay request of a track
     // carries its plan, its score, its music codes and the seeds it consumed,
     // so a resubmit reproduces it without the autoregression.
     const int                       M = request.synth_batch_size;
-    std::vector<std::string>        audio_parts;
     std::vector<std::string>        request_parts;
     std::vector<std::vector<float>> latents;
     for (AceSong & song : songs) {
-        audio_parts.push_back(job->tracks[(size_t) song.track].bytes);
         AceRequest replay = request_replay(request, song.plan, song.score, pipeline_format_tokens(song.codes),
                                            song.track / M, song.track % M);
         request_parts.push_back(request_to_json(&replay));
         latents.push_back(std::move(song.latents));
     }
 
-    job->result_body = multipart_build_tracks(request_parts, audio_parts, job->audio_mime.c_str(), latents);
+    job->result_body = multipart_build_tracks(request_parts, latents);
     job->result_mime = MULTIPART_MIME;
     job->status.store(JobStatus::DONE);
 }
@@ -879,9 +865,9 @@ int main(int argc, char ** argv) {
     }
 
     // POST /vae, multipart/form-data: a "src_latents" part (raw f32 [T, 128]
-    // time major) and an optional "request" part whose output format, peak
-    // clip and bitrate drive the decode. The result is the audio alone, the
-    // client holds the latents it sent.
+    // time major) and an optional "request" part whose output format and
+    // bitrate drive the decode. The audio is track 0 of the job, which has
+    // no result: the client holds the latents it sent.
     svr.Post("/vae", [](const httplib::Request & req, httplib::Response & res) {
         if (!req.is_multipart_form_data() || !req.form.has_file("src_latents")) {
             res.status = 400;
@@ -942,9 +928,9 @@ int main(int argc, char ** argv) {
             res.set_content(job_status_json(job.get()), "application/json");
             return;
         }
-        if (status != JobStatus::DONE) {
+        if (status != JobStatus::DONE || job->result_mime.empty()) {
             res.status = 404;
-            res.set_content(json_string("error", "result not ready"), "application/json");
+            res.set_content(json_string("error", "no result"), "application/json");
             return;
         }
         res.set_content(job->result_body, job->result_mime.c_str());
