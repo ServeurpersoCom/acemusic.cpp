@@ -296,10 +296,12 @@ static bool not_fill(const std::vector<NotInterval> & rows,
     return true;
 }
 
-// Notes of one voice on the grid: onset marked, sustain filled, no overlap
+// Notes of one voice on the grid: onset marked, sustain filled, no overlap;
+// a note the end of the song cuts below one subbeat is dropped
 static bool not_voice(const std::vector<std::array<double, 2>> & spans,
                       const std::vector<int> &                   pitches,
                       const std::vector<double> &                times,
+                      double                                     song_end,
                       std::vector<int> *                         out,
                       const char *                               voice_id,
                       std::string *                              error) {
@@ -308,6 +310,9 @@ static bool not_voice(const std::vector<std::array<double, 2>> & spans,
     for (size_t i = 0; i < spans.size(); i++) {
         int start_t = not_clampi(not_quantize(spans[i][0], times), 0, n - 1);
         int end_t   = not_clampi(not_quantize(spans[i][1], times), 0, n - 1);
+        if (end_t <= start_t && spans[i][1] >= song_end) {
+            continue;
+        }
         if (end_t <= start_t) {
             return not_fail(error, std::string(voice_id) + ": MIDI note pitch=" + std::to_string(pitches[i]) + " at " +
                                        std::to_string(spans[i][0]) + "-" + std::to_string(spans[i][1]) +
@@ -886,7 +891,8 @@ static bool notation_abc(const std::vector<NotEvent> & events,
                 }
             }
         }
-        if (!not_voice(spans, pitches, s.subbeat_times, &s.voice[track], track == 0 ? "Vocal" : "Ins", error)) {
+        if (!not_voice(spans, pitches, s.subbeat_times, not_midi_round(duration), &s.voice[track],
+                       track == 0 ? "Vocal" : "Ins", error)) {
             return false;
         }
     }
