@@ -671,8 +671,9 @@ static bool audio_write_mp3(const char * path, const float * audio, int T_audio,
 }
 
 // A file encoded as its samples arrive, MP3 or WAV: every call appends to
-// the file, which is whole once closed. Until then the header of a WAV
-// announces an unknown length.
+// the file, which is whole once closed. The file stays empty until its
+// first samples, and until closed the header of a WAV announces an unknown
+// length.
 static const uint32_t WAV_LENGTH_UNKNOWN = 0xFFFFFFFF;
 static const size_t   WAV_HEADER_BYTES   = 44;
 static const size_t   WAV_RIFF_SIZE_AT   = 4;   // offset of the RIFF chunk size
@@ -685,7 +686,8 @@ struct AudioStream {
     // MP3: the last frames encoded, which prime the next piece, then the
     // samples short of a frame
     std::vector<float> held[2];
-    size_t             lead;  // samples of held that are encoded
+    size_t             lead;   // samples of held that are encoded
+    bool               begun;  // WAV: the header is written
 };
 
 static void audio_stream_wav_sizes(std::string * file, uint32_t riff, uint32_t data) {
@@ -696,21 +698,16 @@ static void audio_stream_wav_sizes(std::string * file, uint32_t riff, uint32_t d
 }
 
 // Start an empty file. sr of an MP3 must be 32000, 44100 or 48000. Returns false on error.
-static bool audio_stream_open(AudioStream * s, bool is_mp3, WavFormat wav_fmt, int sr, int kbps, std::string * file) {
-    file->clear();
+static bool audio_stream_open(AudioStream * s, bool is_mp3, WavFormat wav_fmt, int sr, int kbps) {
     s->is_mp3  = is_mp3;
     s->wav_fmt = wav_fmt;
     s->sr      = sr;
     s->kbps    = kbps;
     s->lead    = 0;
+    s->begun   = false;
     s->held[0].clear();
     s->held[1].clear();
-    if (is_mp3) {
-        return sr == 32000 || sr == 44100 || sr == 48000;
-    }
-    *file = audio_encode_wav(NULL, 0, sr, wav_fmt);
-    audio_stream_wav_sizes(file, WAV_LENGTH_UNKNOWN, WAV_LENGTH_UNKNOWN);
-    return true;
+    return !is_mp3 || sr == 32000 || sr == 44100 || sr == 48000;
 }
 
 // Encode the held samples of an MP3 after the lead: the whole frames, or the rest of
@@ -743,13 +740,23 @@ static void audio_stream_feed(AudioStream * s, const float * left, const float *
     }
     std::vector<float> planar(left, left + n);
     planar.insert(planar.end(), right, right + n);
-    out->append(audio_encode_wav(planar.data(), (int) n, s->sr, s->wav_fmt), WAV_HEADER_BYTES, std::string::npos);
+    std::string wav = audio_encode_wav(planar.data(), (int) n, s->sr, s->wav_fmt);
+    if (s->begun) {
+        out->append(wav, WAV_HEADER_BYTES, std::string::npos);
+        return;
+    }
+    audio_stream_wav_sizes(&wav, WAV_LENGTH_UNKNOWN, WAV_LENGTH_UNKNOWN);
+    out->append(wav);
+    s->begun = true;
 }
 
 // Finish the file, given whole: the last samples of an MP3, the lengths of a WAV
 static void audio_stream_close(AudioStream * s, std::string * file) {
     if (s->is_mp3) {
         audio_stream_mp3(s, true, file);
+        return;
+    }
+    if (!s->begun) {
         return;
     }
     const uint32_t data = (uint32_t) (file->size() - WAV_HEADER_BYTES);

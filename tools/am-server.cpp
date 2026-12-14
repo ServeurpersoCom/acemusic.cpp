@@ -562,8 +562,7 @@ static bool job_open_audio(Job * job, const AceRequest & request, int n) {
     job->audio_mime = is_mp3 ? "audio/mpeg" : "audio/wav";
     job->tracks     = std::vector<JobTrack>((size_t) n);
     for (JobTrack & track : job->tracks) {
-        if (!audio_stream_open(&track.encoder, is_mp3, wav_fmt, AUDIO_DECODER_SAMPLE_RATE, request.mp3_bitrate,
-                               &track.bytes)) {
+        if (!audio_stream_open(&track.encoder, is_mp3, wav_fmt, AUDIO_DECODER_SAMPLE_RATE, request.mp3_bitrate)) {
             return false;
         }
     }
