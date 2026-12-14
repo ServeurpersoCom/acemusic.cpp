@@ -509,7 +509,7 @@ static bool validate(const std::string & json, httplib::Response & res, AceReque
     WavFormat wav_fmt = WAV_S16;
     if (!audio_parse_format(r->output_format.c_str(), is_mp3, wav_fmt)) {
         res.status = 400;
-        res.set_content(json_string("error", "unknown output format"), "application/json");
+        res.set_content(json_string("error", "unknown output format " + r->output_format), "application/json");
         return false;
     }
     if (r->synth_batch_size > 9) {
@@ -828,7 +828,8 @@ int main(int argc, char ** argv) {
         auto job = job_create();
         if (!job_open_audio(job.get(), request, request.lm_batch_size * request.synth_batch_size)) {
             res.status = 400;
-            res.set_content(json_string("error", "cannot encode this output format"), "application/json");
+            res.set_content(json_string("error", "cannot encode the output format " + request.output_format),
+                            "application/json");
             return;
         }
         work_push([job, request] { run_job(job, request); });
@@ -875,11 +876,15 @@ int main(int argc, char ** argv) {
         request_init(&request);
         bool      is_mp3  = false;
         WavFormat wav_fmt = WAV_S16;
-        if ((req.form.has_file("request") &&
-             !request_parse_json(&request, req.form.get_file("request").content.c_str())) ||
-            !audio_parse_format(request.output_format.c_str(), is_mp3, wav_fmt)) {
+        if (req.form.has_file("request") &&
+            !request_parse_json(&request, req.form.get_file("request").content.c_str())) {
             res.status = 400;
             res.set_content(json_string("error", "invalid JSON in the request part"), "application/json");
+            return;
+        }
+        if (!audio_parse_format(request.output_format.c_str(), is_mp3, wav_fmt)) {
+            res.status = 400;
+            res.set_content(json_string("error", "unknown output format " + request.output_format), "application/json");
             return;
         }
         const std::string & file  = req.form.get_file("src_latents").content;
@@ -896,7 +901,8 @@ int main(int argc, char ** argv) {
         auto job = job_create();
         if (!job_open_audio(job.get(), request, 1)) {
             res.status = 400;
-            res.set_content(json_string("error", "cannot encode this output format"), "application/json");
+            res.set_content(json_string("error", "cannot encode the output format " + request.output_format),
+                            "application/json");
             return;
         }
         work_push([job, request, latents, T_lat] { run_vae_decode(job, request, latents, T_lat); });

@@ -204,7 +204,7 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
         return false;
     }
     if (!render_redo_valid(r.redo)) {
-        fprintf(stderr, "[Pipeline] FATAL: redo must be 12, 16 or 32 frames\n");
+        fprintf(stderr, "[Pipeline] FATAL: redo must be 12, 16 or 32 frames, got %d\n", r.redo);
         return false;
     }
     if (r.lm_batch_size < 1 || r.lm_batch_size > p->params.max_batch || r.synth_batch_size < 1) {
