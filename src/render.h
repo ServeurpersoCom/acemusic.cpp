@@ -119,6 +119,19 @@ static bool render_window(DiT *                    dit,
     return true;
 }
 
+// Close API: no code follows the frames a song has rendered. The window that waits last
+// becomes the last one, or the pending audio of the last decoded window becomes final.
+static void render_close(RenderStream * s) {
+    if (!s->waiting.empty()) {
+        s->waiting.back().last = true;
+        return;
+    }
+    for (int side = 0; side < AUDIO_DECODER_SIDES; side++) {
+        s->audio[side].insert(s->audio[side].end(), s->pending[side].begin(), s->pending[side].end());
+        s->pending[side].clear();
+    }
+}
+
 // Whole API: n music codes -> the latent of a song rendered in one pass, one window that
 // waits for its audio. Returns false on error.
 static bool render_whole(DiT *                    dit,

@@ -314,6 +314,15 @@ static bool pipeline_cancelled(void * data) {
     return x->cancelled && x->cancelled(x->cancel_data);
 }
 
+// Hand the audio of a track that became final since `done` samples to the sink
+static void pipeline_sink(PipelineRender * x, int track, size_t done) {
+    const RenderStream & s = x->streams[(size_t) track];
+    if (x->sink && s.audio[0].size() > done) {
+        x->sink->audio(x->sink->data, track, s.audio[0].data() + done, s.audio[1].data() + done,
+                       s.audio[0].size() - done);
+    }
+}
+
 // Decode the windows of a track that wait for their audio
 static bool pipeline_decode(PipelineRender * x, int track) {
     RenderStream & s = x->streams[(size_t) track];
@@ -322,10 +331,7 @@ static bool pipeline_decode(PipelineRender * x, int track) {
         if (!render_audio(x->dec, &s)) {
             return false;
         }
-        if (x->sink) {
-            x->sink->audio(x->sink->data, track, s.audio[0].data() + done, s.audio[1].data() + done,
-                           s.audio[0].size() - done);
-        }
+        pipeline_sink(x, track, done);
     }
     return true;
 }
@@ -357,6 +363,11 @@ static bool pipeline_render(void * data, int index, const LMSong & song, bool cl
                 (x->dec && !pipeline_decode(x, track))) {
                 return false;
             }
+        }
+        if (closed && !x->whole) {
+            const size_t done = s.audio[0].size();
+            render_close(&s);
+            pipeline_sink(x, track, done);
         }
     }
     return true;
