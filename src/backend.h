@@ -1,9 +1,6 @@
 #pragma once
-// backend.h: shared GGML backend initialization
-//
-// All modules use the same pattern: load all backends, pick best GPU,
-// keep CPU as fallback. This avoids duplicating init logic across
-// the models.
+// backend.h: GGML backend initialization shared by every model: load all
+// backends, pick the best GPU, keep CPU beside it.
 
 #include "ggml-backend.h"
 
@@ -118,7 +115,7 @@ static bool backend_set_device(const char * name) {
 }
 
 // Initialize backends: the device named by --device or the best available
-// one (CUDA, Metal, Vulkan...), keep CPU as fallback.
+// one (CUDA, Metal, Vulkan...), with CPU beside it.
 // label: log prefix, e.g. "DiT", "AudioDecoder"
 // Subsequent calls reuse the same backend (single VMM pool).
 static BackendPair backend_init(const char * label) {
@@ -176,9 +173,7 @@ static void backend_release(ggml_backend_t backend, ggml_backend_t cpu_backend) 
 
 // Create a scheduler from a backend pair.
 // max_nodes: graph size hint (4096 for small models, 8192 for large)
-// When a GPU is present, use its host buffer type for the CPU backend.
-// Pinned memory lets the scheduler keep more ops on GPU instead of
-// falling back to CPU with plain malloc.
+// When a GPU is present, the CPU backend uses its pinned host buffer type.
 static ggml_backend_sched_t backend_sched_new(BackendPair bp, int max_nodes) {
     ggml_backend_t             backends[2] = { bp.backend, bp.cpu_backend };
     ggml_backend_buffer_type_t bufts[2]    = { NULL, NULL };

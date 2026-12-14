@@ -45,8 +45,8 @@
 #    include <unistd.h>
 #endif
 
-// portable fd wrappers. avoids macros that collide with C++ method names
-// (e.g. sink.write() in httplib would be eaten by a write() macro).
+// Portable fd wrappers as functions: a write() macro would also rewrite
+// method calls such as sink.write() in httplib.
 #ifdef _WIN32
 static int fd_pipe(int fd[2]) {
     return _pipe(fd, 4096, _O_BINARY);
@@ -196,8 +196,8 @@ static std::unordered_map<std::string, std::shared_ptr<Job>> g_jobs;
 static std::deque<std::string>                               g_job_order;
 static const int                                             MAX_JOBS = 32;
 
-// job currently on the GPU, tracked so shutdown can cancel it and return
-// within one pipeline cancel poll instead of waiting out the generation.
+// Job currently on the GPU: shutdown cancels it and returns within one
+// pipeline cancel poll.
 static std::mutex           mtx_active;
 static std::shared_ptr<Job> g_active_job;
 
@@ -497,8 +497,8 @@ static void handle_props(const httplib::Request &, httplib::Response & res) {
     yyjson_mut_doc_free(doc);
 }
 
-// Validates what the pipeline would refuse anyway, so a bad request fails
-// fast with a 400 instead of occupying the worker
+// Validates what the pipeline would refuse: a bad request gets its 400
+// before reaching the worker.
 static bool validate(const std::string & json, httplib::Response & res, AceRequest * r) {
     if (!request_parse_json(r, json.c_str())) {
         res.status = 400;
@@ -798,10 +798,8 @@ int main(int argc, char ** argv) {
     httplib::Server svr;
     g_svr = &svr;
 
-    // SO_REUSEADDR lets us rebind a port still in TIME_WAIT after a restart.
-    // SO_REUSEPORT is deliberately not set: a second instance on the same port
-    // then fails with EADDRINUSE instead of silently sharing the socket and
-    // splitting traffic between two daemons.
+    // SO_REUSEADDR rebinds a port still in TIME_WAIT after a restart.
+    // Without SO_REUSEPORT a second instance on the same port gets EADDRINUSE.
     svr.set_socket_options([](socket_t sock) {
         int one = 1;
 #ifdef _WIN32

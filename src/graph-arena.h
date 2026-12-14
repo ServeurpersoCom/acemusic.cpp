@@ -1,9 +1,8 @@
 #pragma once
 // graph-arena.h: persistent no_alloc ggml context reused across graph
-// builds. Rebuilding an identical graph into the same arena lands every
-// node at a stable address, so the backend CUDA graph cache (keyed on
-// the first node pointer) resolves to the same executable instance at
-// every decode step instead of thrashing on fresh allocations.
+// builds. An identical graph rebuilt in the arena lands every node at the
+// same address, so the CUDA graph cache (keyed on the first node pointer)
+// replays the same executable instance at every decode step.
 
 #include "ggml.h"
 

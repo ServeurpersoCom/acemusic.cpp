@@ -1,7 +1,6 @@
 #pragma once
 // audio-resample.h: polyphase sample rate conversion via pre-computed
 // Kaiser-windowed sinc filter. No external dependencies.
-// Part of acestep.cpp. MIT license.
 
 #include <cmath>
 #include <cstdio>
@@ -12,20 +11,15 @@
 #    define M_PI 3.14159265358979323846
 #endif
 
-// Polyphase resampler with pre-computed Kaiser-windowed sinc filter.
-//
-// Instead of computing bessel_i0 + sqrt + sin per output sample (O(N_out * N_taps)),
-// we build a polyphase table once: table[phase][tap] = sinc(d) * kaiser(d).
-// The hot loop is then just a table lookup + dot product -- no transcendentals.
-//
-// Table size: 256 phases * 64 taps * 4 bytes = 64 KB (fits L1 cache).
+// The filter is a polyphase table built once: table[phase][tap] = sinc(d) * kaiser(d).
+// An output sample is a table lookup and a dot product.
+// Table size: 256 phases * 64 taps * 4 bytes = 64 KB.
 
 #define RESAMPLE_N_TAPS   64
 #define RESAMPLE_N_PHASES 256
 #define RESAMPLE_HALF_LEN (RESAMPLE_N_TAPS / 2)
 
-// Bessel I0 via Taylor series. Only used during table construction
-// (called RESAMPLE_N_PHASES * RESAMPLE_N_TAPS = 16384 times total, not millions).
+// Bessel I0 via Taylor series, evaluated once per table entry.
 static double audio_resample_bessel_i0(double x) {
     double sum  = 1.0;
     double term = 1.0;
@@ -167,7 +161,6 @@ static float * audio_resample(const float * in, int n_in, int sr_in, int sr_out,
             int base = center_i - RESAMPLE_HALF_LEN + 1;
 
             // dot product with linear interpolation between adjacent phases
-            // (avoids quantization artifacts from 256 discrete phases)
             const float * h0 = table[phase];
             const float * h1 = table[phase + 1];
 

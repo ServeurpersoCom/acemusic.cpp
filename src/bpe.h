@@ -383,7 +383,7 @@ static void encode_chunk(const BPETokenizer * tok, const std::string & chunk, st
         if (it != tok->vocab.end()) {
             ids.push_back(it->second);
         } else {
-            // Fallback: encode each byte individually (should not happen with byte-level BPE)
+            // A piece missing from the vocab is encoded byte by byte.
             fprintf(stderr, "[BPE] WARNING: unknown token '%s'\n", piece.c_str());
             for (unsigned char c : piece) {
                 auto it2 = tok->vocab.find(std::string(1, c));

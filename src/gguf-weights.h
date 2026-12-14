@@ -139,9 +139,8 @@ static bool gf_load(GGUFModel * gf, const char * path) {
 
     int64_t n = gguf_get_n_tensors(gf->gguf);
 
-    // Verify every tensor fits inside the mapped file. Catches truncated
-    // downloads early with a clear message instead of a segfault deep in
-    // cuMemcpyHtoDAsync when the backend reads past the mmap.
+    // Every tensor must fit inside the mapped file: a truncated download
+    // stops here with its name.
     for (int64_t i = 0; i < n; i++) {
         const char *         tname = gguf_get_tensor_name(gf->gguf, i);
         struct ggml_tensor * t     = ggml_get_tensor(gf->meta, tname);
