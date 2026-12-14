@@ -3,7 +3,7 @@
 // A single hashmap keyed by ModelKey holds every GPU module the pipeline
 // touches. Each entry carries the type-erased pointer, a refcount, and a
 // deleter that knows how to free the underlying struct. On require, the
-// store either hits the cache (refcount++) or evicts the other groups
+// store either hits the cache (refcount++) or evicts the other modules
 // (STRICT) and loads the module. On release, the refcount drops; in
 // STRICT with refcount == 0 the module is unloaded on the spot.
 //
@@ -21,19 +21,6 @@
 #include <unordered_map>
 
 namespace {
-
-// Coexistence groups: modules the pipeline interleaves too finely to
-// evict between. AR is the LM alone, SYNTH holds the DiT with the audio
-// decoder, TRANSCRIBE the head that listens to a recording.
-enum ModelGroup {
-    GROUP_AR,
-    GROUP_SYNTH,
-    GROUP_TRANSCRIBE,
-};
-
-static ModelGroup group_of(ModelKind kind) {
-    return kind == MODEL_LM ? GROUP_AR : (kind == MODEL_SS2 ? GROUP_TRANSCRIBE : GROUP_SYNTH);
-}
 
 struct ModelKeyHash {
     size_t operator()(const ModelKey & k) const noexcept {
@@ -82,18 +69,12 @@ struct ModelStore {
     std::unordered_map<std::string, CpuEntry> bpe_by_path;
 };
 
-// Evicts every GPU entry that conflicts with the key we are about to
-// load: any entry in another coexistence group, and any entry of the
-// same kind under a different key (a quantization swap). Aborts if a
-// conflicting module still has refcount > 0: that would mean two
-// mutually exclusive modules are live at once, which violates the
-// contract in STRICT mode.
+// Evicts every GPU entry but the key we are about to load. Aborts if one
+// still has refcount > 0: two modules live at once violate the contract
+// in STRICT mode.
 static void evict_conflicts(ModelStore * s, const ModelKey & keep) {
     for (auto it = s->gpu.begin(); it != s->gpu.end();) {
-        ModelKeyEq eq;
-        bool       conflicts =
-            group_of(it->first.kind) != group_of(keep.kind) || (it->first.kind == keep.kind && !eq(it->first, keep));
-        if (!conflicts) {
+        if (ModelKeyEq()(it->first, keep)) {
             ++it;
             continue;
         }

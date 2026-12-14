@@ -52,7 +52,7 @@ static void print_usage(const char * prog) {
             "  --lm-seed <N>          Token sampling seed\n"
             "  --seed <N>             Flow noise seed\n"
             "  --steps <N>            Flow matching steps\n"
-            "  --low-vram             Keep one model group in VRAM at a time\n"
+            "  --low-vram             Keep one model in VRAM at a time\n"
             "                         (default: every model stays resident)\n"
             "\n"
             "Debug:\n"

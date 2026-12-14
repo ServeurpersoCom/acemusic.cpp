@@ -9,11 +9,10 @@
 // EVICT_NEVER (default): every module stays resident, so a song renders
 // while its music codes are still being written.
 //
-// EVICT_STRICT (--low-vram): one coexistence group resident at a time,
-// AR = { LM }, SYNTH = { DIT, DECODER }, TRANSCRIBE = { SS2 }. A require
-// from another group evicts the idle modules of the resident one; a busy
-// module there (refcount > 0) aborts. A song renders after its last music
-// code.
+// EVICT_STRICT (--low-vram): one module resident at a time. A require of
+// another module evicts the resident one when idle; a busy one
+// (refcount > 0) aborts. A song renders after its last music code, every
+// latent before the first audio.
 //
 // The store has no lock: the single worker thread of the server owns it.
 
@@ -43,7 +42,7 @@ struct ModelKey {
 
 enum EvictPolicy {
     EVICT_NEVER,   // default: never evict, accumulate
-    EVICT_STRICT,  // --low-vram: at most one coexistence group resident
+    EVICT_STRICT,  // --low-vram: at most one module resident
 };
 
 ModelStore * store_create(EvictPolicy policy);
@@ -76,10 +75,14 @@ struct ModelHandle {
 
     ModelHandle(ModelStore * s, void * p) : store(s), ptr(p) {}
 
-    ~ModelHandle() {
+    ~ModelHandle() { reset(); }
+
+    // Releases its module now and holds p
+    void reset(void * p = nullptr) {
         if (store && ptr) {
             store_release(store, ptr);
         }
+        ptr = p;
     }
 
     ModelHandle(const ModelHandle &)             = delete;

@@ -8,8 +8,8 @@
 //
 // The modules come from a ModelStore: the language model for the token
 // stages, the DiT and the decoder for the synthesis, each held by a handle for
-// as long as it runs. Whether the two groups may be resident together is the
-// policy of the store. A request that carries its plan and its music codes
+// as long as it runs. Whether they may be resident together is the policy
+// of the store. A request that carries its plan and its music codes
 // never loads the language model.
 
 #include "debug.h"
@@ -29,7 +29,7 @@ static const float PIPELINE_DURATION_MIN = 0.08f;  // seconds, two music codes
 static const float PIPELINE_BPM_MIN      = 0.08f;
 static const float PIPELINE_BPM_MAX      = 300.0f;
 
-// VRAM and compatibility knobs. The store policy decides which group stays
+// VRAM and compatibility knobs. The store policy decides which model stays
 // resident.
 struct AcePipelineParams {
     int  max_batch  = 1;              // song batch limit, one cache set of the language model per song
@@ -282,7 +282,7 @@ struct AceSink {
 // The tracks of a request as they render
 struct PipelineRender {
     DiT *                         dit;
-    AudioDecoder *                dec;
+    AudioDecoder *                dec;         // NULL while the audio waits for the DiT to leave
     const BPETokenizer *          tok;
     RenderParams                  params;      // the seed is that of the first variation
     bool                          whole;       // one pass over the whole song
@@ -300,8 +300,25 @@ static bool pipeline_cancelled(void * data) {
     return x->cancelled && x->cancelled(x->cancel_data);
 }
 
+// Decode the windows of a track that wait for their audio
+static bool pipeline_decode(PipelineRender * x, int track) {
+    RenderStream & s = x->streams[(size_t) track];
+    while (!s.waiting.empty()) {
+        const size_t done = s.audio[0].size();
+        if (!render_audio(x->dec, &s)) {
+            return false;
+        }
+        if (x->sink) {
+            x->sink->audio(x->sink->data, track, s.audio[0].data() + done, s.audio[1].data() + done,
+                           s.audio[0].size() - done);
+        }
+    }
+    return true;
+}
+
 // Render what the codes of a song allow on each of its tracks: every window that is due,
-// or the whole song once its codes are all there. closed: no code will follow.
+// or the whole song once its codes are all there, each with its audio when the decoder is
+// there. closed: no code will follow.
 static bool pipeline_render(void * data, int index, const LMSong & song, bool closed) {
     PipelineRender * x = (PipelineRender *) data;
     const int        n = (int) song.codes.size();
@@ -310,7 +327,7 @@ static bool pipeline_render(void * data, int index, const LMSong & song, bool cl
         RenderStream & s      = x->streams[(size_t) track];
         RenderParams   params = x->params;
         params.seed += (uint64_t) j;
-        while (x->whole ? closed && n > 0 && s.latent.empty() : render_window_due(s, x->dec, n, closed)) {
+        while (x->whole ? closed && n > 0 && s.frames == 0 : render_window_due(s, n, closed)) {
             RenderConditions & c = x->conditions[(size_t) index];
             if (!x->encoded[(size_t) index]) {
                 if (!render_conditions(x->dit, x->tok, song.condition, &c)) {
@@ -321,14 +338,10 @@ static bool pipeline_render(void * data, int index, const LMSong & song, bool cl
                     x->sink->begin(x->sink->data, index * x->variations + k, song.condition.duration);
                 }
             }
-            const size_t done = s.audio[0].size();
-            if (!(x->whole ? render_whole(x->dit, x->dec, c, song.codes.data(), n, params, &s) :
-                             render_window(x->dit, x->dec, c, song.codes.data(), n, closed, params, &s))) {
+            if (!(x->whole ? render_whole(x->dit, c, song.codes.data(), n, params, &s) :
+                             render_window(x->dit, c, song.codes.data(), n, closed, params, &s)) ||
+                (x->dec && !pipeline_decode(x, track))) {
                 return false;
-            }
-            if (x->sink) {
-                x->sink->audio(x->sink->data, track, s.audio[0].data() + done, s.audio[1].data() + done,
-                               s.audio[0].size() - done);
             }
         }
     }
@@ -372,8 +385,9 @@ static bool pipeline_songs(AcePipeline *         p,
 //
 // Under a store that keeps every model resident, a request that streams
 // renders each window while the language model writes the codes after it.
-// Otherwise the language model leaves the store first and the songs render
-// after their last code. The audio is the same either way.
+// Otherwise the songs render after their last code, and under a store that
+// keeps one model at a time every latent renders before the first audio.
+// The audio is the same either way.
 static bool pipeline_generate(AcePipeline *          p,
                               const AceRequest &     r,
                               std::vector<AceSong> * out,
@@ -390,11 +404,12 @@ static bool pipeline_generate(AcePipeline *          p,
     if (!pipeline_job(r, &job)) {
         return false;
     }
-    const bool     live   = r.streaming && r.music_tokens.empty() && store_policy(p->store) == EVICT_NEVER;
-    PipelineRender render = {};
-    render.params         = { (uint64_t) r.seed, steps, sampler, r.redo };
-    render.whole          = !r.streaming;
-    render.variations     = r.synth_batch_size;
+    const bool     resident = store_policy(p->store) == EVICT_NEVER;
+    const bool     live     = r.streaming && r.music_tokens.empty() && resident;
+    PipelineRender render   = {};
+    render.params           = { (uint64_t) r.seed, steps, sampler, r.redo };
+    render.whole            = !r.streaming;
+    render.variations       = r.synth_batch_size;
     render.encoded.assign((size_t) r.lm_batch_size, false);
     render.conditions.resize((size_t) r.lm_batch_size);
     render.streams.resize((size_t) r.lm_batch_size * (size_t) r.synth_batch_size);
@@ -407,9 +422,9 @@ static bool pipeline_generate(AcePipeline *          p,
         return false;
     }
     DiT *          dit = require_dit(p);
-    AudioDecoder * dec = dit ? require_decoder(p) : nullptr;
+    AudioDecoder * dec = dit && resident ? require_decoder(p) : nullptr;
     ModelHandle    dit_handle(p->store, dit), dec_handle(p->store, dec);
-    if (!dit || !dec) {
+    if (!dit || (resident && !dec)) {
         return false;
     }
     render.dit = dit;
@@ -418,20 +433,44 @@ static bool pipeline_generate(AcePipeline *          p,
     if (live && !pipeline_songs(p, r, job, { pipeline_cancelled, pipeline_render, &render }, &songs)) {
         return false;
     }
-
-    out->clear();
     for (size_t i = 0; i < songs.size(); i++) {
-        const LMSong & song = songs[i];
-        if (!song.error.empty()) {
-            fprintf(stderr, "[Pipeline] Song %zu dropped: %s\n", i, song.error.c_str());
+        if (!songs[i].error.empty()) {
+            fprintf(stderr, "[Pipeline] Song %zu dropped: %s\n", i, songs[i].error.c_str());
             continue;
         }
         if (cancelled && cancelled(cancel_data)) {
             fprintf(stderr, "[Pipeline] Cancelled at song %zu\n", i);
             return false;
         }
-        if (!pipeline_render(&render, (int) i, song, true)) {
+        if (!pipeline_render(&render, (int) i, songs[i], true)) {
             return false;
+        }
+    }
+    if (!resident) {
+        // the DiT leaves the store before the decoder enters it
+        dit_handle.reset();
+        dec = require_decoder(p);
+        dec_handle.reset(dec);
+        render.dec = dec;
+        if (!dec) {
+            return false;
+        }
+        for (size_t track = 0; track < render.streams.size(); track++) {
+            if (cancelled && cancelled(cancel_data)) {
+                fprintf(stderr, "[Pipeline] Cancelled at track %zu\n", track);
+                return false;
+            }
+            if (!pipeline_decode(&render, (int) track)) {
+                return false;
+            }
+        }
+    }
+
+    out->clear();
+    for (size_t i = 0; i < songs.size(); i++) {
+        const LMSong & song = songs[i];
+        if (!song.error.empty()) {
+            continue;
         }
         for (int j = 0; j < r.synth_batch_size; j++) {
             RenderStream & s = render.streams[i * (size_t) r.synth_batch_size + (size_t) j];

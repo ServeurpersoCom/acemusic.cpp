@@ -27,11 +27,22 @@ https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/main
 
 Q8_0 is near lossless. The language model and the DiT also ship in BF16 /
 Q6_K / Q5_K_M, the audio decoder in F32 only since its weights are the
-audio. Every model stays in VRAM: a 2 minute song peaks at 8.4 GB with the
-Q8_0 set and 12.3 GB with the native set, 6.3 GB and 8.5 GB under
-`--low-vram`. The transcriber turns a recording into its score for covers,
-a head on the MERT audio encoder it finds beside it in the same quant; both
-ship in F32 / Q8_0 and load only when used.
+audio. The transcriber turns a recording into its score for covers, a head
+on the MERT audio encoder it finds beside it in the same quant; both ship
+in F32 / Q8_0 and load only when used.
+
+Peak VRAM of a 2 minute song:
+
+| Set | Default | `--low-vram` |
+|-----|---------|--------------|
+| BF16 | 12.9 GB | 5.8 GB |
+| Q8_0 | 8.8 GB | 3.9 GB |
+| Q6_K | 7.8 GB | 3.9 GB |
+| Q5_K_M | 7.3 GB | 3.9 GB |
+
+By default every model stays in VRAM and the song plays while it renders.
+`--low-vram` keeps one model at a time: from Q8_0 down the audio decoder,
+which is never quantized, sets the peak.
 
 Alternative: `./models.sh` downloads the default set automatically
 (needs `pip install hf`), `./models.sh --all` everything.
@@ -206,7 +217,7 @@ Optional:
   --host <addr>          Listen address (default: 0.0.0.0)
   --port <N>             Listen port (default: 8087)
   --max-batch <N>        Song batch limit (default: 1)
-  --low-vram             Keep one model group in VRAM at a time: a song renders after
+  --low-vram             Keep one model in VRAM at a time: a song renders after
                          its last music code (default: every model stays resident)
 
 Debug:

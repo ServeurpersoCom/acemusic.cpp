@@ -9,9 +9,11 @@
 // and fade linearly into the audio the next window decodes for them.
 // Every window of a song draws its noise from the seed of the song.
 //
-// A window renders as soon as its codes exist, so a song can render while
-// the language model still writes it: a RenderStream holds what is rendered
-// and the audio that is final.
+// Rendering has two stages, the latent of a window by the DiT and its audio
+// by the decoder, which never need each other: a window waits for its audio
+// with the latent it was rendered with. A window renders as soon as its
+// codes exist, so a song can render while the language model still writes
+// it: a RenderStream holds what is rendered and the audio that is final.
 #pragma once
 
 #include "audio-decoder.h"
@@ -20,6 +22,7 @@
 #include "timer.h"
 
 #include <cstdio>
+#include <deque>
 #include <vector>
 
 static const int RENDER_CONTEXT = 256;  // frames a window shares with the previous one
@@ -37,11 +40,20 @@ struct RenderParams {
     int        redo;  // shared frames a window generates again
 };
 
+// A window whose latent is rendered and whose audio is not decoded yet
+struct RenderWindow {
+    int                start, end;  // frames
+    bool               last;        // no window follows
+    std::vector<float> latent;      // [end - start, latent] flat
+};
+
 // A song as it renders
 struct RenderStream {
-    std::vector<float> latent;                        // [frames, latent] flat, the frames rendered
-    std::vector<float> audio[AUDIO_DECODER_SIDES];    // the samples that are final
-    std::vector<float> pending[AUDIO_DECODER_SIDES];  // decoded samples the next window fades into
+    int                      frames = 0;                    // frames rendered
+    std::vector<float>       latent;                        // [frames, latent] flat
+    std::deque<RenderWindow> waiting;                       // windows to decode, in order
+    std::vector<float>       audio[AUDIO_DECODER_SIDES];    // the samples that are final
+    std::vector<float>       pending[AUDIO_DECODER_SIDES];  // decoded samples the next window fades into
 };
 
 // The two text conditions of a song, encoded
@@ -69,44 +81,80 @@ static bool render_conditions(DiT * dit, const BPETokenizer * tok, const DiTCond
 
 // Whether the next window of a song can render: `available` of its codes exist, closed
 // when no more will come.
-static bool render_window_due(const RenderStream & s, const AudioDecoder * dec, int available, bool closed) {
-    const int previous = (int) (s.latent.size() / (size_t) dec->latent_channels);
-    const int overlap  = previous < RENDER_CONTEXT ? previous : RENDER_CONTEXT;
-    return available > previous && (closed || available >= previous - overlap + RENDER_CONTEXT + RENDER_HOP);
+static bool render_window_due(const RenderStream & s, int available, bool closed) {
+    const int overlap = s.frames < RENDER_CONTEXT ? s.frames : RENDER_CONTEXT;
+    return available > s.frames && (closed || available >= s.frames - overlap + RENDER_CONTEXT + RENDER_HOP);
 }
 
-// Window API: render the next window of a song, which has to be due. The stream grows by
-// the frames of the window and by the samples it makes final. Returns false on error.
+// Window API: render the latent of the next window of a song, which has to be due. The
+// stream grows by the frames of the window, which waits for its audio. Returns false on
+// error.
 static bool render_window(DiT *                    dit,
-                          AudioDecoder *           dec,
                           const RenderConditions & c,
                           const int32_t *          codes,
                           int                      available,
                           bool                     closed,
                           const RenderParams &     p,
                           RenderStream *           s) {
-    Timer              timer;
-    const int          C         = dec->latent_channels;
-    const size_t       spl       = (size_t) dec->samples_per_latent;
-    const int          previous  = (int) (s->latent.size() / (size_t) C);
-    const int          overlap   = previous < RENDER_CONTEXT ? previous : RENDER_CONTEXT;
-    const int          start     = previous - overlap;
-    const int          target    = start + RENDER_CONTEXT + RENDER_HOP;
-    const int          end       = target < available ? target : available;
-    const int          length    = end - start;
-    const int          redo      = overlap < p.redo ? overlap : p.redo;
-    const bool         last      = closed && end == available;
-    const size_t       samples   = (size_t) length * spl;
-    const size_t       committed = s->audio[0].size();
-    std::vector<float> window((size_t) length * C), pcm(AUDIO_DECODER_SIDES * samples);
-    if (!dit_generate(dit, c.prompt.data(), c.P, c.lyric.data(), c.L, codes + start, length,
+    Timer        timer;
+    const int    C       = (int) dit->target_w->ne[0];
+    const int    overlap = s->frames < RENDER_CONTEXT ? s->frames : RENDER_CONTEXT;
+    const int    start   = s->frames - overlap;
+    const int    target  = start + RENDER_CONTEXT + RENDER_HOP;
+    const int    end     = target < available ? target : available;
+    const int    redo    = overlap < p.redo ? overlap : p.redo;
+    RenderWindow window  = { start, end, closed && end == available, {} };
+    window.latent.resize((size_t) (end - start) * C);
+    if (!dit_generate(dit, c.prompt.data(), c.P, c.lyric.data(), c.L, codes + start, end - start,
                       s->latent.data() + (size_t) start * C, overlap, redo, p.seed, p.steps, p.sampler, false,
-                      window.data()) ||
-        audio_decoder_decode(dec, window.data(), length, pcm.data()) < 0) {
+                      window.latent.data())) {
         return false;
     }
+    s->frames = end;
     s->latent.resize((size_t) end * C);
-    memcpy(s->latent.data() + (size_t) start * C, window.data(), window.size() * sizeof(float));
+    memcpy(s->latent.data() + (size_t) start * C, window.latent.data(), window.latent.size() * sizeof(float));
+    fprintf(stderr, "[Render] Window: frames %d to %d%s, %.0f ms\n", start, end, window.last ? ", last" : "",
+            timer.ms());
+    s->waiting.push_back(std::move(window));
+    return true;
+}
+
+// Whole API: n music codes -> the latent of a song rendered in one pass, one window that
+// waits for its audio. Returns false on error.
+static bool render_whole(DiT *                    dit,
+                         const RenderConditions & c,
+                         const int32_t *          codes,
+                         int                      n,
+                         const RenderParams &     p,
+                         RenderStream *           s) {
+    Timer timer;
+    s->latent.resize((size_t) n * (size_t) dit->target_w->ne[0]);
+    if (!dit_generate(dit, c.prompt.data(), c.P, c.lyric.data(), c.L, codes, n, NULL, 0, 0, p.seed, p.steps, p.sampler,
+                      true, s->latent.data())) {
+        return false;
+    }
+    s->frames = n;
+    s->waiting.push_back({ 0, n, true, s->latent });
+    fprintf(stderr, "[Render] Song: %d frames whole, %.0f ms\n", n, timer.ms());
+    return true;
+}
+
+// Audio API: decode the first window that waits. The stream grows by the samples the
+// window makes final. Returns false on error.
+static bool render_audio(AudioDecoder * dec, RenderStream * s) {
+    Timer              timer;
+    const RenderWindow window    = std::move(s->waiting.front());
+    const size_t       spl       = (size_t) dec->samples_per_latent;
+    const int          start     = window.start;
+    const int          end       = window.end;
+    const bool         last      = window.last;
+    const size_t       samples   = (size_t) (end - start) * spl;
+    const size_t       committed = s->audio[0].size();
+    std::vector<float> pcm(AUDIO_DECODER_SIDES * samples);
+    s->waiting.pop_front();
+    if (audio_decoder_decode(dec, window.latent.data(), end - start, pcm.data()) < 0) {
+        return false;
+    }
 
     // the audio of the window from the first sample that is not final yet
     const size_t offset = committed - (size_t) start * spl;
@@ -124,31 +172,6 @@ static bool render_window(DiT *                    dit,
         s->audio[side].insert(s->audio[side].end(), continuation, continuation + count);
         pending.assign(continuation + count, continuation + available_pcm);
     }
-    fprintf(stderr, "[Render] Window: frames %d to %d%s, %.0f ms\n", start, end, last ? ", last" : "", timer.ms());
-    return true;
-}
-
-// Whole API: n music codes -> the stream of a song rendered in one pass. Returns false on
-// error.
-static bool render_whole(DiT *                    dit,
-                         AudioDecoder *           dec,
-                         const RenderConditions & c,
-                         const int32_t *          codes,
-                         int                      n,
-                         const RenderParams &     p,
-                         RenderStream *           s) {
-    Timer              timer;
-    const size_t       samples = (size_t) n * dec->samples_per_latent;
-    std::vector<float> pcm(AUDIO_DECODER_SIDES * samples);
-    s->latent.resize((size_t) n * dec->latent_channels);
-    if (!dit_generate(dit, c.prompt.data(), c.P, c.lyric.data(), c.L, codes, n, NULL, 0, 0, p.seed, p.steps, p.sampler,
-                      true, s->latent.data()) ||
-        audio_decoder_decode(dec, s->latent.data(), n, pcm.data()) < 0) {
-        return false;
-    }
-    for (int side = 0; side < AUDIO_DECODER_SIDES; side++) {
-        s->audio[side].assign(pcm.begin() + (size_t) side * samples, pcm.begin() + (size_t) (side + 1) * samples);
-    }
-    fprintf(stderr, "[Render] Song: %d frames whole, %.0f ms\n", n, timer.ms());
+    fprintf(stderr, "[Render] Audio: frames %d to %d, %.0f ms\n", start, end, timer.ms());
     return true;
 }

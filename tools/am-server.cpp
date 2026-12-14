@@ -716,7 +716,7 @@ static void print_usage(const char * prog) {
             "  --host <addr>          Listen address (default: 0.0.0.0)\n"
             "  --port <N>             Listen port (default: 8087)\n"
             "  --max-batch <N>        Song batch limit (default: 1)\n"
-            "  --low-vram             Keep one model group in VRAM at a time: a song renders after\n"
+            "  --low-vram             Keep one model in VRAM at a time: a song renders after\n"
             "                         its last music code (default: every model stays resident)\n"
             "\n"
             "Debug:\n"

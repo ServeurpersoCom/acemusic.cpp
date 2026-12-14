@@ -94,10 +94,13 @@ int main(int argc, char ** argv) {
         RenderStream song;
         ok = frames <= (int) codes.size();
         if (whole) {
-            ok = ok && render_whole(&dit, &dec, conditions, codes.data(), frames, params, &song);
+            ok = ok && render_whole(&dit, conditions, codes.data(), frames, params, &song);
         }
-        while (ok && !whole && render_window_due(song, &dec, frames, true)) {
-            ok = render_window(&dit, &dec, conditions, codes.data(), frames, true, params, &song);
+        while (ok && !whole && render_window_due(song, frames, true)) {
+            ok = render_window(&dit, conditions, codes.data(), frames, true, params, &song);
+        }
+        while (ok && !song.waiting.empty()) {
+            ok = render_audio(&dec, &song);
         }
         // planar [2, samples] like the reference dump
         std::vector<float> audio = song.audio[0];
