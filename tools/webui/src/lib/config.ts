@@ -3,8 +3,9 @@ export const PROPS_POLL_MS = 10000;
 export const FETCH_TIMEOUT_MS = 2000;
 export const JOB_POLL_MS = 2000;
 
-// a track that renders: the page shows its audio at most this often
-export const STREAM_UPDATE_MS = 500;
+// a track that renders: the page shows its audio this long after bytes
+// arrive, the time for the rest of their burst to follow
+export const STREAM_UPDATE_MS = 250;
 // seconds at the end of a file that still grows which decode differently
 // once the rest arrives: neither played nor drawn
 export const STREAM_TAIL_S = 0.2;

@@ -76,8 +76,9 @@ export async function jobState(id: string): Promise<JobState> {
 }
 
 // GET /job?id=X&stream=T: follow the audio of a track while it renders.
-// onAudio receives the file so far, at most every STREAM_UPDATE_MS, and the
-// whole file once the server closes it.
+// onAudio receives the file so far STREAM_UPDATE_MS after bytes arrive, so
+// the pieces of one burst land together, and the whole file once the
+// server closes it.
 export async function followTrack(
 	id: string,
 	track: number,
@@ -88,18 +89,20 @@ export async function followTrack(
 	const type = res.headers.get('Content-Type') || '';
 	const reader = res.body.getReader();
 	const chunks: Uint8Array<ArrayBuffer>[] = [];
-	let shown = 0;
+	let pending = 0;
 	for (;;) {
 		const { done, value } = await reader.read();
-		if (value) chunks.push(value);
-		const now = performance.now();
-		if (value && (done || now - shown >= STREAM_UPDATE_MS)) {
-			shown = now;
-			onAudio(new Blob(chunks, { type }));
-		}
 		if (done) {
+			clearTimeout(pending);
 			onAudio(new Blob(chunks, { type }));
 			return;
+		}
+		chunks.push(value);
+		if (!pending) {
+			pending = window.setTimeout(() => {
+				pending = 0;
+				onAudio(new Blob(chunks, { type }));
+			}, STREAM_UPDATE_MS);
 		}
 	}
 }
