@@ -100,7 +100,7 @@ with its base model [m-a-p/MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v
 `checkpoints/`.
 
 ```bash
-pip install hf gguf numpy py3langid==0.3.0
+pip install hf gguf numpy py3langid==0.3.0 pretty_midi mir_eval
 ./checkpoints.sh  # downloads the repositories
 ./convert.py      # native GGUF, byte-exact dtypes from the source
 ./quantize.sh     # every quant from the natives, idempotent

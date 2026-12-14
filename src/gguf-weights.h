@@ -162,6 +162,16 @@ static bool gf_load(GGUFModel * gf, const char * path) {
     return true;
 }
 
+// Whether a GGUF opens and its tensors fit inside the file, nothing loaded
+static bool gf_check(const char * path) {
+    GGUFModel gf = {};
+    if (!gf_load(&gf, path)) {
+        return false;
+    }
+    gf_close(&gf);
+    return true;
+}
+
 // Load a tensor from GGUF into the weight context.
 // Returns ggml_tensor (not yet backed by memory; call wctx_alloc after all loads).
 // Tensor shapes are already in ggml order (ne[0]=innermost).

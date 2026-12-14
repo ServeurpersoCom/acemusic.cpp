@@ -94,8 +94,9 @@ static std::string pipeline_format_tokens(const std::vector<int> & tokens) {
     return csv;
 }
 
-// Record the paths and the knobs and load the two tokenizers. No GPU module
-// loads here, the first generate requires them.
+// Record the paths and the knobs, load the two tokenizers and check that the
+// audio decoder and the transcriber with its MERT open. No GPU module loads
+// here, the first generate requires them.
 static bool pipeline_configure(AcePipeline *             p,
                                const char *              lm_path,
                                const char *              dit_path,
@@ -112,7 +113,8 @@ static bool pipeline_configure(AcePipeline *             p,
     if (params.clamp_fp16) {
         fprintf(stderr, "[Pipeline] FP16 clamp enabled\n");
     }
-    return store_bpe(p->store, lm_path) && store_bpe(p->store, dit_path);
+    return store_bpe(p->store, lm_path) && store_bpe(p->store, dit_path) && gf_check(decoder_path) &&
+           (p->transcriber_path.empty() || ss2_check(p->transcriber_path.c_str()));
 }
 
 // Require helpers: one place builds the store key of each module from the

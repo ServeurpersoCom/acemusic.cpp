@@ -274,6 +274,24 @@ static AdapterTerms ss2_lora_terms(const GGUFModel & gf, float scale) {
     return terms;
 }
 
+// Whether the head GGUF and the MERT GGUF beside it open, nothing loaded
+static bool ss2_check(const char * gguf_path) {
+    GGUFModel gf = {};
+    if (!gf_load(&gf, gguf_path)) {
+        return false;
+    }
+    SheetSage2  m = {};
+    std::string base_model;
+    ss2_load_config(&m, gf_get_str(gf, "sheetsage2.config_json"), &base_model);
+    gf_close(&gf);
+    std::string mert_path = mert_beside(gguf_path, base_model);
+    if (!gf_check(mert_path.c_str())) {
+        fprintf(stderr, "[SheetSage] FATAL: %s expects %s beside it\n", gguf_path, mert_path.c_str());
+        return false;
+    }
+    return true;
+}
+
 // Load the head from its GGUF and MERT from the GGUF beside it, the LoRA
 // merged into MERT on the way
 static bool ss2_load(SheetSage2 * m, const char * gguf_path) {
