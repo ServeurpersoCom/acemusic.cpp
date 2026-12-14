@@ -31,21 +31,33 @@ audio. The transcriber turns a recording into its score for covers, a head
 on the MERT audio encoder it finds beside it in the same quant; both ship
 in F32 / Q8_0 and load only when used.
 
-Peak VRAM of a 2 minute song:
-
-| Set | Default | `--low-vram` |
-|-----|---------|--------------|
-| BF16 | 12.9 GB | 5.8 GB |
-| Q8_0 | 8.8 GB | 3.9 GB |
-| Q6_K | 7.8 GB | 3.9 GB |
-| Q5_K_M | 7.3 GB | 3.9 GB |
-
-By default every model stays in VRAM and the song plays while it renders.
-`--low-vram` keeps one model at a time: from Q8_0 down the audio decoder,
-which is never quantized, sets the peak.
-
 Alternative: `./models.sh` downloads the default set automatically
 (needs `pip install hf`), `./models.sh --all` everything.
+
+## VRAM
+
+By default every model stays in VRAM and a song plays while it renders.
+`--low-vram` keeps one model at a time, and the peak is that of the
+heaviest one. The audio decoder is never quantized and decodes in tiles:
+`--vae-chunk` sets the latent frames of a tile and `--vae-overlap` those
+two tiles share, by default the 128 and 32 of the model. Smaller tiles
+take less memory for the same audio, so each set has the tiles that let
+its quant count.
+
+Peak VRAM of a 2 minute song:
+
+| Set | Default | `--low-vram` | Tiles to set | Default with them | `--low-vram` with them |
+|-----|---------|--------------|--------------|-------------------|------------------------|
+| BF16 | 12.9 GB | 5.8 GB | those of the model | 12.9 GB | 5.8 GB |
+| Q8_0 | 8.8 GB | 3.9 GB | `--vae-chunk 96 --vae-overlap 16` | 8.1 GB | 3.6 GB |
+| Q6_K | 7.8 GB | 3.9 GB | `--vae-chunk 80 --vae-overlap 16` | 6.8 GB | 3.0 GB |
+| Q5_K_M | 7.3 GB | 3.9 GB | `--vae-chunk 64 --vae-overlap 16` | 6.0 GB | 2.7 GB |
+
+With the tiles of the model the decoder sets the `--low-vram` peak from
+Q8_0 down. With the tiles of the table the DiT sets it, and tiles smaller
+still only lower the default peak. The overlap is even and below the
+tile: 16 keeps the audio within rounding of the tiles of the model, less
+does not.
 
 ## Build
 
@@ -219,6 +231,10 @@ Optional:
   --max-batch <N>        Song batch limit (default: 1)
   --low-vram             Keep one model in VRAM at a time: a song renders after
                          its last music code (default: every model stays resident)
+  --vae-chunk <N>        Latent frames per tile of the audio decoder
+                         (default: -1, those of the model)
+  --vae-overlap <N>      Latent frames two tiles share
+                         (default: -1, those of the model)
 
 Debug:
   --no-fa                Disable flash attention

@@ -54,6 +54,10 @@ static void print_usage(const char * prog) {
             "  --steps <N>            Flow matching steps\n"
             "  --low-vram             Keep one model in VRAM at a time\n"
             "                         (default: every model stays resident)\n"
+            "  --vae-chunk <N>        Latent frames per tile of the audio decoder\n"
+            "                         (default: -1, those of the model)\n"
+            "  --vae-overlap <N>      Latent frames two tiles share\n"
+            "                         (default: -1, those of the model)\n"
             "\n"
             "Debug:\n"
             "  --plan <path>          Also write the plan\n"
@@ -125,6 +129,10 @@ int main(int argc, char ** argv) {
             tokens_path = argv[++i];
         } else if (!strcmp(argv[i], "--latent") && !last) {
             latent_path = argv[++i];
+        } else if (!strcmp(argv[i], "--vae-chunk") && !last) {
+            params.vae_chunk = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--vae-overlap") && !last) {
+            params.vae_overlap = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--no-fa")) {
             params.no_fa = true;
         } else if (!strcmp(argv[i], "--clamp-fp16")) {

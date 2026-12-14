@@ -32,9 +32,11 @@ static const float PIPELINE_BPM_MAX      = 300.0f;
 // VRAM and compatibility knobs. The store policy decides which model stays
 // resident.
 struct AcePipelineParams {
-    int  max_batch  = 1;              // song batch limit, one cache set of the language model per song
-    bool no_fa      = false;          // disable flash attention
-    bool clamp_fp16 = false;          // clamp what the attention reads in F16 on sub-Ampere CUDA
+    int  max_batch   = 1;             // song batch limit, one cache set of the language model per song
+    int  vae_chunk   = -1;            // latent frames per tile of the audio decoder, -1: those of the model
+    int  vae_overlap = -1;            // latent frames two tiles share, -1: those of the model
+    bool no_fa       = false;         // disable flash attention
+    bool clamp_fp16  = false;         // clamp what the attention reads in F16 on sub-Ampere CUDA
 
     const char * dump_dir = nullptr;  // probe dumps of the first track for the cossim harness
 };
@@ -141,7 +143,19 @@ static DiT * require_dit(AcePipeline * p) {
 }
 
 static AudioDecoder * require_decoder(AcePipeline * p) {
-    return store_require_decoder(p->store, { MODEL_DECODER, p->decoder_path });
+    AudioDecoder * m = store_require_decoder(p->store, { MODEL_DECODER, p->decoder_path });
+    if (!m) {
+        return nullptr;
+    }
+    m->chunk   = p->params.vae_chunk < 0 ? m->chunk : p->params.vae_chunk;
+    m->overlap = p->params.vae_overlap < 0 ? m->overlap : p->params.vae_overlap;
+    if (m->overlap % 2 != 0 || m->overlap >= m->chunk) {
+        fprintf(stderr, "[Pipeline] FATAL: tiles of %d frames cannot share %d: an even number below the tile\n",
+                m->chunk, m->overlap);
+        store_release(p->store, m);
+        return nullptr;
+    }
+    return m;
 }
 
 static SheetSage2 * require_ss2(AcePipeline * p) {

@@ -718,6 +718,10 @@ static void print_usage(const char * prog) {
             "  --max-batch <N>        Song batch limit (default: 1)\n"
             "  --low-vram             Keep one model in VRAM at a time: a song renders after\n"
             "                         its last music code (default: every model stays resident)\n"
+            "  --vae-chunk <N>        Latent frames per tile of the audio decoder\n"
+            "                         (default: -1, those of the model)\n"
+            "  --vae-overlap <N>      Latent frames two tiles share\n"
+            "                         (default: -1, those of the model)\n"
             "\n"
             "Debug:\n"
             "  --no-fa                Disable flash attention\n"
@@ -760,6 +764,10 @@ int main(int argc, char ** argv) {
             if (params.max_batch < 1) {
                 params.max_batch = 1;
             }
+        } else if (!strcmp(argv[i], "--vae-chunk") && !last) {
+            params.vae_chunk = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--vae-overlap") && !last) {
+            params.vae_overlap = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--no-fa")) {
             params.no_fa = true;
         } else if (!strcmp(argv[i], "--clamp-fp16")) {
