@@ -14,9 +14,9 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=587, 69.7 MB
 [LM] Graph: 1509 nodes, T=75, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 75 tokens prefilled, 141 ms
+[LM] Plan song 0: 75 tokens prefilled, 138 ms
 [LM] Plan song 1: 75 tokens copied from song 0, 0 ms
-[LM] Plan prefill: 142 ms, top_k=1, songs=2
+[LM] Plan prefill: 139 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan step 100
@@ -61,9 +61,9 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=290, 60.4 MB
 [LM] Graph: 1509 nodes, T=242, N=1, n_kv=256, head rows=32801
-[LM] Music song 0: 242 tokens prefilled, 141 ms
+[LM] Music song 0: 242 tokens prefilled, 140 ms
 [LM] Music song 1: 242 tokens copied from song 0, 0 ms
-[LM] Music prefill: 142 ms, top_k=1, songs=2
+[LM] Music prefill: 141 ms, top_k=1, songs=2
 [LM] Music step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=32801
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=290, head rows=32801

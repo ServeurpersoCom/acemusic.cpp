@@ -9,13 +9,13 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [Load] DiT backend: CPU (CPU threads: 16)
 [WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
 [DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
-[DiT] Encoded: 69 tokens, 1028 nodes, 79 ms
-[DiT] Encoded: 37 tokens, 1028 nodes, 45 ms
+[DiT] Encoded: 69 tokens, 1028 nodes, 77 ms
+[DiT] Encoded: 37 tokens, 1028 nodes, 47 ms
 [DiT] Graph: 1187 nodes, S=156 (P=69, L=37, T=48)
-[DiT] Generated: T=48, 16 evaluations, 4800 ms
-[DiT] Generated: T=48, 16 evaluations, 4794 ms
-[DiT] Generated: T=48, 8 evaluations, 2398 ms
-[DiT] Generated: T=47, 16 evaluations, 4793 ms
+[DiT] Generated: T=48, 16 evaluations, 4799 ms
+[DiT] Generated: T=48, 16 evaluations, 4797 ms
+[DiT] Generated: T=48, 8 evaluations, 2401 ms
+[DiT] Generated: T=47, 16 evaluations, 4796 ms
 [Test-DiT] Wrote the conditions, the velocity, the noise and 4 generations to tmp
 [Parity] prompt-encoder: cos 0.999993 rel rms 3.781e-03 max abs 1.857e-01 OK
 [Parity] lyric-encoder: cos 1.000000 rel rms 8.816e-04 max abs 7.917e-03 OK
@@ -24,4 +24,4 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [Parity] generate: cos 0.999997 rel rms 2.487e-03 max abs 8.753e-03 OK
 [Parity] generate-continue: cos 0.999999 rel rms 1.090e-03 max abs 5.343e-03 OK
 [Parity] generate-euler: cos 0.999999 rel rms 1.663e-03 max abs 3.656e-03 OK
-[Parity] generate-full: cos 0.999997 rel rms 2.458e-03 max abs 7.782e-03 OK
+[Parity] generate-full: cos 0.999997 rel rms 2.458e-03 max abs 7.783e-03 OK

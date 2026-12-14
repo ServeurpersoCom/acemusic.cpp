@@ -14,23 +14,25 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [Load] AudioDecoder backend: CPU (shared)
 [AudioDecoder] Backend: CPU, Weight buffer: 352.5 MB
 [AudioDecoder] Loaded: 8 blocks, upsample=1920x, F32 activations
-[DiT] Encoded: 69 tokens, 1028 nodes, 86 ms
-[DiT] Encoded: 37 tokens, 1028 nodes, 47 ms
-[Render] Conditions: prompt 69 tokens, lyric 37 tokens, 133 ms
+[DiT] Encoded: 69 tokens, 1028 nodes, 82 ms
+[DiT] Encoded: 37 tokens, 1028 nodes, 53 ms
+[Render] Conditions: prompt 69 tokens, lyric 37 tokens, 135 ms
 [DiT] Graph: 1187 nodes, S=876 (P=69, L=37, T=768)
-[DiT] Generated: T=768, 16 evaluations, 25657 ms
+[DiT] Generated: T=768, 16 evaluations, 25570 ms
 [AudioDecoder] Graph: 433 nodes, T_latent=128
-[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 64674 ms
-[DiT] Generated: T=768, 16 evaluations, 25228 ms
-[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 64480 ms
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 69341 ms
+[Render] Window: frames 0 to 768, 94912 ms
+[DiT] Generated: T=768, 16 evaluations, 25232 ms
+[AudioDecoder] Decoded: T_latent=768 -> T_audio=1474560 (30.72s @ 48000 Hz), 68926 ms
+[Render] Window: frames 512 to 1280, 94161 ms
 [DiT] Graph: 1187 nodes, S=484 (P=69, L=37, T=376)
-[DiT] Generated: T=376, 16 evaluations, 13815 ms
-[AudioDecoder] Decoded: T_latent=376 -> T_audio=721920 (15.04s @ 48000 Hz), 32259 ms
-[Render] Song: 1400 frames in 3 windows, 226118 ms
+[DiT] Generated: T=376, 16 evaluations, 13756 ms
+[AudioDecoder] Decoded: T_latent=376 -> T_audio=721920 (15.04s @ 48000 Hz), 34341 ms
+[Render] Window: frames 1024 to 1400, last, 48099 ms
 [DiT] Graph: 1187 nodes, S=410 (P=69, L=37, T=302)
-[DiT] Generated: T=301, 16 evaluations, 11692 ms
-[AudioDecoder] Decoded: T_latent=301 -> T_audio=577920 (12.04s @ 48000 Hz), 24070 ms
-[Render] Song: 301 frames whole, 35762 ms
+[DiT] Generated: T=301, 16 evaluations, 11893 ms
+[AudioDecoder] Decoded: T_latent=301 -> T_audio=577920 (12.04s @ 48000 Hz), 25816 ms
+[Render] Song: 301 frames whole, 37709 ms
 [Parity] render-windows-latent: cos 0.999995 rel rms 3.167e-03 max abs 5.773e-02 OK
 [Parity] render-windows-audio: cos 0.999903 rel rms 1.391e-02 max abs 9.674e-02 OK
 [Parity] render-windows-seams: cos 0.999961 rel rms 8.886e-03 max abs 1.611e-02 OK

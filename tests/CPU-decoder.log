@@ -8,7 +8,7 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [AudioDecoder] Backend: CPU, Weight buffer: 352.5 MB
 [AudioDecoder] Loaded: 8 blocks, upsample=1920x, F32 activations
 [AudioDecoder] Graph: 433 nodes, T_latent=64
-[AudioDecoder] Decoded: T_latent=64 -> T_audio=122880 (2.56s @ 48000 Hz), 4875 ms
+[AudioDecoder] Decoded: T_latent=64 -> T_audio=122880 (2.56s @ 48000 Hz), 4974 ms
 [Test-Decoder] Wrote 245760 samples to tmp/audio.bin
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
@@ -20,7 +20,7 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [AudioDecoder] Backend: CPU, Weight buffer: 352.5 MB
 [AudioDecoder] Loaded: 8 blocks, upsample=1920x, F32 activations
 [AudioDecoder] Graph: 433 nodes, T_latent=128
-[AudioDecoder] Decoded: T_latent=300 -> T_audio=576000 (12.00s @ 48000 Hz), 29100 ms
+[AudioDecoder] Decoded: T_latent=300 -> T_audio=576000 (12.00s @ 48000 Hz), 25606 ms
 [Test-Decoder] Wrote 1152000 samples to tmp/audio.bin
 [Parity] decoder: cos 1.000000 rel rms 6.451e-04 max abs 6.977e-04 OK
 [Parity] decoder-chunked: cos 1.000000 rel rms 7.478e-04 max abs 1.114e-03 OK

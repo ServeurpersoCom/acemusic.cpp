@@ -14,9 +14,9 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=587, 69.7 MB
 [LM] Graph: 1565 nodes, T=75, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 75 tokens prefilled, 239 ms
+[LM] Plan song 0: 75 tokens prefilled, 267 ms
 [LM] Plan song 1: 75 tokens copied from song 0, 2 ms
-[LM] Plan prefill: 240 ms, top_k=1, songs=2
+[LM] Plan prefill: 268 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1565 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan step 100
@@ -24,7 +24,7 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Plan song 1: stop at step 165
 [LM] Plan song 0: 166 tokens
 [LM] Plan song 1: 166 tokens
-[LM] Plan: 332 tokens over 2 songs, 165 steps, 13.5 s (81.9 ms/step)
+[LM] Plan: 332 tokens over 2 songs, 165 steps, 13.9 s (84.1 ms/step)
 [Test-Generate] Wrote 166 ids to tmp/ids.bin
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
@@ -38,16 +38,16 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=374, 63.1 MB
 [LM] Graph: 1565 nodes, T=246, N=1, n_kv=256, head rows=248044
-[LM] Score song 0: 246 tokens prefilled, 614 ms
+[LM] Score song 0: 246 tokens prefilled, 651 ms
 [LM] Score song 1: 246 tokens copied from song 0, 2 ms
-[LM] Score prefill: 616 ms, top_k=1, songs=2
+[LM] Score prefill: 653 ms, top_k=1, songs=2
 [LM] Score step 0
 [LM] Graph: 1565 nodes, T=1, N=2, n_kv=256, head rows=248044
 [LM] Graph: 1565 nodes, T=1, N=2, n_kv=374, head rows=248044
 [LM] Score step 100
 [LM] Score song 0: 128 tokens (budget)
 [LM] Score song 1: 128 tokens (budget)
-[LM] Score: 256 tokens over 2 songs, 127 steps, 10.8 s (85.0 ms/step)
+[LM] Score: 256 tokens over 2 songs, 127 steps, 11.1 s (87.6 ms/step)
 [Test-Generate] Wrote 128 ids to tmp/ids.bin
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
@@ -61,15 +61,15 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=290, 60.4 MB
 [LM] Graph: 1565 nodes, T=242, N=1, n_kv=256, head rows=32801
-[LM] Music song 0: 242 tokens prefilled, 591 ms
+[LM] Music song 0: 242 tokens prefilled, 587 ms
 [LM] Music song 1: 242 tokens copied from song 0, 1 ms
-[LM] Music prefill: 592 ms, top_k=1, songs=2
+[LM] Music prefill: 589 ms, top_k=1, songs=2
 [LM] Music step 0
 [LM] Graph: 1565 nodes, T=1, N=2, n_kv=256, head rows=32801
 [LM] Graph: 1565 nodes, T=1, N=2, n_kv=290, head rows=32801
 [LM] Music song 0: 48 tokens (budget)
 [LM] Music song 1: 48 tokens (budget)
-[LM] Music: 96 tokens over 2 songs, 47 steps, 3.7 s (77.7 ms/step)
+[LM] Music: 96 tokens over 2 songs, 47 steps, 3.8 s (80.8 ms/step)
 [Test-Generate] Wrote 48 ids to tmp/ids.bin
 [Parity] generate-plan: 166 reference ids, 166 matched OK
 [Parity] generate-abc: 128 reference ids, 128 matched OK
