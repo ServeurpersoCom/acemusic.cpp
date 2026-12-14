@@ -36,28 +36,25 @@ Alternative: `./models.sh` downloads the default set automatically
 
 ## VRAM
 
-By default every model stays in VRAM and a song plays while it renders.
-`--low-vram` keeps one model at a time, and the peak is that of the
-heaviest one. The audio decoder is never quantized and decodes in tiles:
-`--vae-chunk` sets the latent frames of a tile and `--vae-overlap` those
-two tiles share, by default the 128 and 32 of the model. Smaller tiles
-take less memory for the same audio, so each set has the tiles that let
-its quant count.
+Peak VRAM of a 2 minute song, three ways to run each set, from the most
+comfortable to the smallest:
 
-Peak VRAM of a 2 minute song:
+| Set | Default (realtime song streaming) | `--low-vram` (no streaming) | `--low-vram` and smaller tiles |
+|-----|-----------------------------------|-----------------------------|--------------------------------|
+| BF16 | 12.9 GB | 5.8 GB | no gain |
+| Q8_0 | 8.8 GB | 3.9 GB | 3.6 GB with `--vae-chunk 96 --vae-overlap 16` |
+| Q6_K | 7.8 GB | 3.9 GB | 3.0 GB with `--vae-chunk 80 --vae-overlap 16` |
+| Q5_K_M | 7.3 GB | 3.9 GB | 2.7 GB with `--vae-chunk 64 --vae-overlap 16` |
 
-| Set | Default | `--low-vram` | Tiles to set | Default with them | `--low-vram` with them |
-|-----|---------|--------------|--------------|-------------------|------------------------|
-| BF16 | 12.9 GB | 5.8 GB | those of the model | 12.9 GB | 5.8 GB |
-| Q8_0 | 8.8 GB | 3.9 GB | `--vae-chunk 96 --vae-overlap 16` | 8.1 GB | 3.6 GB |
-| Q6_K | 7.8 GB | 3.9 GB | `--vae-chunk 80 --vae-overlap 16` | 6.8 GB | 3.0 GB |
-| Q5_K_M | 7.3 GB | 3.9 GB | `--vae-chunk 64 --vae-overlap 16` | 6.0 GB | 2.7 GB |
-
-With the tiles of the model the decoder sets the `--low-vram` peak from
-Q8_0 down. With the tiles of the table the DiT sets it, and tiles smaller
-still only lower the default peak. The overlap is even and below the
-tile: 16 keeps the audio within rounding of the tiles of the model, less
-does not.
+- Default: every model stays in VRAM and a song plays while it renders.
+- `--low-vram`: one model in VRAM at a time, a song renders after its last
+  music code. From Q8_0 down the peak is the audio decoder, which is never
+  quantized: a smaller quant alone does not lower it.
+- Smaller tiles: the audio decoder works on tiles of latent frames,
+  `--vae-chunk` frames each and `--vae-overlap` shared by two tiles, 128
+  and 32 by default as the model sets them. The tiles of the table bring
+  the decoder below the DiT of each quant, for the same audio within
+  rounding. Keep the overlap at 16: less degrades the audio.
 
 ## Build
 
