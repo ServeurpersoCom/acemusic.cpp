@@ -443,17 +443,25 @@ static bool audio_write_wav(const char * path, const float * audio, int T_audio,
     return true;
 }
 
+static const int MP3_FRAME_SAMPLES = 1152;
+// frames an encoder reads before the first one it writes, to prime its
+// filterbank, its MDCT overlap and its psy state
+static const int MP3_WARMUP_FRAMES = 3;
+
 // Encode planar stereo float to MP3.
 // sr must be 32000, 44100, or 48000 (MP3 MPEG1 rates).
 // If sr is unsupported, resamples to 44100 first.
 // audio_encode_mp3 is the core: encode planar stereo to MP3 in memory.
+// lead: samples at the head, whole frames at a valid rate, that only prime
+// the encoder: the piece of a file that follows audio already encoded.
 // Returns empty string on failure.
 static std::string audio_encode_mp3(const float * audio,
                                     int           T_audio,
                                     int           sr,
                                     int           kbps,
                                     bool (*cancel)(void *) = nullptr,
-                                    void * cancel_data     = nullptr) {
+                                    void * cancel_data     = nullptr,
+                                    int    lead            = 0) {
     const float * enc_audio = audio;
     int           enc_T     = T_audio;
     int           enc_sr    = sr;
@@ -473,7 +481,7 @@ static std::string audio_encode_mp3(const float * audio,
         enc_sr    = 44100;
     }
 
-    float duration = (float) enc_T / (float) enc_sr;
+    float duration = (float) (enc_T - lead) / (float) enc_sr;
     fprintf(stderr, "[MP3] Encoding %.1fs @ %d kbps, %d Hz stereo\n", duration, kbps, enc_sr);
 
     // thread count: all logical cores. MP3 is ALU-bound with small working set,
@@ -483,7 +491,7 @@ static std::string audio_encode_mp3(const float * audio,
     if (n_threads < 1) {
         n_threads = 1;
     }
-    int total_frames = (enc_T + 1151) / 1152;
+    int total_frames = (enc_T - lead + 1151) / 1152;
     int min_frames   = (enc_sr * 2 + 1151) / 1152;  // ~2s worth of frames
     int max_threads  = total_frames / (min_frames > 0 ? min_frames : 1);
     if (max_threads < 1) {
@@ -494,15 +502,14 @@ static std::string audio_encode_mp3(const float * audio,
     }
 
     // per-thread sample ranges, aligned to 1152 (MP3 frame boundary).
-    // each thread gets its own encoder instance. threads > 0 pre-encode
-    // warmup frames from before their start to prime the filterbank, MDCT
-    // overlap, and psy state. the warmup output is discarded via flush.
+    // each thread gets its own encoder instance. a range with audio before
+    // it pre-encodes warmup frames from before its start to prime the
+    // filterbank, MDCT overlap, and psy state. the warmup output is
+    // discarded via flush.
     // after flush, pending_bytes=0 so the first real frame naturally gets
     // main_data_begin=0 (self-contained, no reservoir reference). cost:
     // one frame of lost reservoir per boundary (~26ms of slightly lower
     // quality), but filter/MDCT/psy are fully primed = no audible gap.
-    static const int WARMUP_FRAMES = 3;
-
     struct chunk_range {
         int start;
         int end;
@@ -515,9 +522,9 @@ static std::string audio_encode_mp3(const float * audio,
         int f    = 0;
         for (int t = 0; t < n_threads; t++) {
             int nf          = base + (t < rem ? 1 : 0);
-            ranges[t].start = f * 1152;
+            ranges[t].start = lead + f * 1152;
             f += nf;
-            ranges[t].end = (t == n_threads - 1) ? enc_T : f * 1152;
+            ranges[t].end = (t == n_threads - 1) ? enc_T : lead + f * 1152;
         }
     }
 
@@ -542,8 +549,8 @@ static std::string audio_encode_mp3(const float * audio,
         // warmup: encode frames from before chunk_start to prime encoder
         // state (filter, sb_prev, psy). output is discarded via flush.
         // warmup length is exact multiple of 1152 so pcm_fill=0 after.
-        if (tid > 0 && chunk_start > 0) {
-            int n_warm = WARMUP_FRAMES;
+        if (chunk_start > 0) {
+            int n_warm = MP3_WARMUP_FRAMES;
             if (n_warm > chunk_start / 1152) {
                 n_warm = chunk_start / 1152;
             }
@@ -638,7 +645,7 @@ static std::string audio_encode_mp3(const float * audio,
     }
 
     float realtime = (encode_ms > 0.0f) ? (duration * 1000.0f / encode_ms) : 0.0f;
-    float ratio    = (enc_T > 0) ? (float) (enc_T * 2 * 2) / (float) out.size() : 0.0f;
+    float ratio    = (enc_T > lead) ? (float) ((enc_T - lead) * 2 * 2) / (float) out.size() : 0.0f;
     fprintf(stderr, "[MP3] %zu bytes (%.1f:1), %.0f ms (%.2fx realtime), %d threads\n", out.size(), ratio, encode_ms,
             realtime, n_threads);
     return out;
@@ -672,9 +679,13 @@ static const size_t   WAV_RIFF_SIZE_AT   = 4;   // offset of the RIFF chunk size
 static const size_t   WAV_DATA_SIZE_AT   = 40;  // offset of the data chunk size
 
 struct AudioStream {
-    mp3enc_t * mp3;  // NULL: WAV
-    WavFormat  wav_fmt;
-    int        sr;
+    bool               is_mp3;
+    WavFormat          wav_fmt;
+    int                sr, kbps;
+    // MP3: the last frames encoded, which prime the next piece, then the
+    // samples short of a frame
+    std::vector<float> held[2];
+    size_t             lead;  // samples of held that are encoded
 };
 
 static void audio_stream_wav_sizes(std::string * file, uint32_t riff, uint32_t data) {
@@ -687,40 +698,58 @@ static void audio_stream_wav_sizes(std::string * file, uint32_t riff, uint32_t d
 // Start an empty file. sr of an MP3 must be 32000, 44100 or 48000. Returns false on error.
 static bool audio_stream_open(AudioStream * s, bool is_mp3, WavFormat wav_fmt, int sr, int kbps, std::string * file) {
     file->clear();
-    s->mp3     = NULL;
+    s->is_mp3  = is_mp3;
     s->wav_fmt = wav_fmt;
     s->sr      = sr;
+    s->kbps    = kbps;
+    s->lead    = 0;
+    s->held[0].clear();
+    s->held[1].clear();
     if (is_mp3) {
-        s->mp3 = mp3enc_init(sr, 2, kbps);
-        return s->mp3 != NULL;
+        return sr == 32000 || sr == 44100 || sr == 48000;
     }
     *file = audio_encode_wav(NULL, 0, sr, wav_fmt);
     audio_stream_wav_sizes(file, WAV_LENGTH_UNKNOWN, WAV_LENGTH_UNKNOWN);
     return true;
 }
 
+// Encode the held samples of an MP3 after the lead: the whole frames, or the rest of
+// the file when last. The frames encoded last become the lead.
+static void audio_stream_mp3(AudioStream * s, bool last, std::string * out) {
+    const size_t body = s->held[0].size() - s->lead;
+    const size_t n    = last ? body : body / MP3_FRAME_SAMPLES * MP3_FRAME_SAMPLES;
+    if (n == 0) {
+        return;
+    }
+    const size_t       T = s->lead + n;
+    std::vector<float> planar(s->held[0].begin(), s->held[0].begin() + T);
+    planar.insert(planar.end(), s->held[1].begin(), s->held[1].begin() + T);
+    out->append(audio_encode_mp3(planar.data(), (int) T, s->sr, s->kbps, nullptr, nullptr, (int) s->lead));
+    const size_t warmup = (size_t) MP3_WARMUP_FRAMES * MP3_FRAME_SAMPLES;
+    s->lead             = T < warmup ? T : warmup;
+    for (std::vector<float> & side : s->held) {
+        side.erase(side.begin(), side.begin() + (T - s->lead));
+    }
+}
+
 // Append what n samples per channel encode to. out may be a piece of the file that the
 // caller appends to it.
 static void audio_stream_feed(AudioStream * s, const float * left, const float * right, size_t n, std::string * out) {
-    std::vector<float> planar(left, left + n);
-    planar.insert(planar.end(), right, right + n);
-    if (s->mp3) {
-        int             size = 0;
-        const uint8_t * mp3  = mp3enc_encode(s->mp3, planar.data(), (int) n, &size);
-        out->append((const char *) mp3, (size_t) size);
+    if (s->is_mp3) {
+        s->held[0].insert(s->held[0].end(), left, left + n);
+        s->held[1].insert(s->held[1].end(), right, right + n);
+        audio_stream_mp3(s, false, out);
         return;
     }
+    std::vector<float> planar(left, left + n);
+    planar.insert(planar.end(), right, right + n);
     out->append(audio_encode_wav(planar.data(), (int) n, s->sr, s->wav_fmt), WAV_HEADER_BYTES, std::string::npos);
 }
 
-// Finish the file, given whole: the last frames of an MP3, the lengths of a WAV
+// Finish the file, given whole: the last samples of an MP3, the lengths of a WAV
 static void audio_stream_close(AudioStream * s, std::string * file) {
-    if (s->mp3) {
-        int             size = 0;
-        const uint8_t * mp3  = mp3enc_flush(s->mp3, &size);
-        file->append((const char *) mp3, (size_t) size);
-        mp3enc_free(s->mp3);
-        s->mp3 = NULL;
+    if (s->is_mp3) {
+        audio_stream_mp3(s, true, file);
         return;
     }
     const uint32_t data = (uint32_t) (file->size() - WAV_HEADER_BYTES);

@@ -165,14 +165,12 @@ static const std::string MULTIPART_MIME = std::string("multipart/mixed; boundary
 // the result with GET /job?id=N&result=1.
 // cancel: POST /job?id=N&cancel=1 sets the per-job flag.
 // The audio of a track, encoded in the output format of the request while
-// the track renders: the worker hands over samples, a thread of its own
-// encodes them, a reader follows the bytes.
+// the track renders: the worker encodes the samples, a reader follows the
+// bytes.
 struct JobTrack {
-    AudioStream        encoder;
-    double             seconds = 0;  // the length its plan announces, 0: not rendering yet
-    std::vector<float> left, right;  // samples waiting for the encoder
-    std::string        bytes;        // the file so far
-    std::thread        thread;
+    AudioStream encoder;      // owned by the worker
+    double      seconds = 0;  // the length its plan announces, 0: not rendering yet
+    std::string bytes;        // the file so far
 };
 
 enum class JobStatus : int {
@@ -189,15 +187,13 @@ struct Job {
     std::string            result_mime;
     std::atomic<bool>      cancel{ false };
 
-    // the audio of every track, song-major. guarded by mtx_audio: an encoder
-    // waits on cv_audio for samples until audio_closed, a reader for the
-    // bytes after those it has until audio_done.
+    // the audio of every track, song-major. guarded by mtx_audio: a reader
+    // waits on cv_audio for the bytes after those it has until audio_done.
     std::mutex              mtx_audio;
     std::condition_variable cv_audio;
     std::vector<JobTrack>   tracks;
     std::string             audio_mime;
-    bool                    audio_closed = false;  // no sample will follow
-    bool                    audio_done   = false;  // every file is whole
+    bool                    audio_done = false;  // every file is whole
 
     // memory ordering contract: result_body and result_mime are written
     // before status is stored (seq_cst). the client loads status (seq_cst)
@@ -584,33 +580,6 @@ static bool job_open_audio(Job * job, const AceRequest & request, int n) {
     return true;
 }
 
-// Encoder of a track: encode the samples as they come, finish the file after the last
-static void job_encode_main(Job * job, JobTrack * track) {
-    std::unique_lock<std::mutex> lock(job->mtx_audio);
-    for (;;) {
-        job->cv_audio.wait(lock, [&] { return !track->left.empty() || job->audio_closed; });
-        if (track->left.empty()) {
-            break;
-        }
-        std::vector<float> left, right;
-        left.swap(track->left);
-        right.swap(track->right);
-        lock.unlock();
-        std::string bytes;
-        audio_stream_feed(&track->encoder, left.data(), right.data(), left.size(), &bytes);
-        lock.lock();
-        track->bytes += bytes;
-        job->cv_audio.notify_all();
-    }
-    audio_stream_close(&track->encoder, &track->bytes);
-}
-
-static void job_start_audio(Job * job) {
-    for (JobTrack & track : job->tracks) {
-        track.thread = std::thread(job_encode_main, job, &track);
-    }
-}
-
 // Sink of the pipeline: a track starts to render
 static void job_begin_audio(void * data, int track, double seconds) {
     Job *                       job = (Job *) data;
@@ -620,25 +589,21 @@ static void job_begin_audio(void * data, int track, double seconds) {
 
 // Sink of the pipeline: the samples of a track that became final
 static void job_feed_audio(void * data, int track, const float * left, const float * right, size_t n) {
-    Job *                       job = (Job *) data;
-    JobTrack &                  t   = job->tracks[(size_t) track];
+    Job *       job = (Job *) data;
+    JobTrack &  t   = job->tracks[(size_t) track];
+    std::string bytes;
+    audio_stream_feed(&t.encoder, left, right, n, &bytes);
     std::lock_guard<std::mutex> lock(job->mtx_audio);
-    t.left.insert(t.left.end(), left, left + n);
-    t.right.insert(t.right.end(), right, right + n);
+    t.bytes += bytes;
     job->cv_audio.notify_all();
 }
 
-// Let every encoder finish its file, then release the readers
+// Finish every file and release the readers
 static void job_close_audio(Job * job) {
-    {
-        std::lock_guard<std::mutex> lock(job->mtx_audio);
-        job->audio_closed = true;
-        job->cv_audio.notify_all();
-    }
-    for (JobTrack & track : job->tracks) {
-        track.thread.join();
-    }
     std::lock_guard<std::mutex> lock(job->mtx_audio);
+    for (JobTrack & track : job->tracks) {
+        audio_stream_close(&track.encoder, &track.bytes);
+    }
     job->audio_done = true;
     job->cv_audio.notify_all();
 }
@@ -696,7 +661,6 @@ static void handle_stream(std::shared_ptr<Job> job, size_t track, httplib::Respo
 // request
 static void run_vae_decode(std::shared_ptr<Job> job, AceRequest request, std::vector<float> latents, int T_lat) {
     active_job_set(job);
-    job_start_audio(job.get());
     fprintf(stderr, "[Server] VAE decode job %s: %d latent frames\n", job->id.c_str(), T_lat);
     std::vector<float> audio;
     int                T_audio = 0;
@@ -717,7 +681,6 @@ static void run_vae_decode(std::shared_ptr<Job> job, AceRequest request, std::ve
 
 static void run_job(std::shared_ptr<Job> job, AceRequest request) {
     active_job_set(job);
-    job_start_audio(job.get());
     fprintf(stderr, "[Server] Job %s: %s\n", job->id.c_str(), request_to_json(&request).c_str());
 
     std::vector<AceSong> songs;
