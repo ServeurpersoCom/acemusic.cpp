@@ -9,13 +9,13 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [Load] DiT backend: Vulkan0 (CPU threads: 16)
 [WeightCtx] Loaded 1001 tensors, 4691.5 MB into backend
 [DiT] Loaded: backbone 24L H=2048, text encoders 24L H=1024, F32 activations
-[DiT] Encoded: 69 tokens, 998 nodes, 3129 ms
+[DiT] Encoded: 69 tokens, 998 nodes, 24 ms
 [DiT] Encoded: 37 tokens, 998 nodes, 17 ms
 [DiT] Graph: 1127 nodes, S=156 (P=69, L=37, T=48)
-[DiT] Generated: T=48, 16 evaluations, 526 ms
-[DiT] Generated: T=48, 16 evaluations, 429 ms
-[DiT] Generated: T=48, 8 evaluations, 218 ms
-[DiT] Generated: T=47, 16 evaluations, 439 ms
+[DiT] Generated: T=48, 16 evaluations, 431 ms
+[DiT] Generated: T=48, 16 evaluations, 431 ms
+[DiT] Generated: T=48, 8 evaluations, 216 ms
+[DiT] Generated: T=47, 16 evaluations, 429 ms
 [Test-DiT] Wrote the conditions, the velocity, the noise and 4 generations to tmp
 [Parity] prompt-encoder: cos 0.999993 rel rms 3.747e-03 max abs 2.175e-01 OK
 [Parity] lyric-encoder: cos 0.999999 rel rms 1.025e-03 max abs 7.936e-03 OK

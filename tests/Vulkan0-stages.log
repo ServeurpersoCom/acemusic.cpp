@@ -14,9 +14,9 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
 [LM] Graph: 1509 nodes, T=85, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 85 tokens prefilled, 9097 ms
-[LM] Plan song 1: 85 tokens copied from song 0, 3 ms
-[LM] Plan prefill: 9100 ms, top_k=1, songs=2
+[LM] Plan song 0: 85 tokens prefilled, 52 ms
+[LM] Plan song 1: 85 tokens copied from song 0, 2 ms
+[LM] Plan prefill: 54 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan step 100
@@ -24,7 +24,7 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Plan song 1: stop at step 140
 [LM] Plan song 0: 141 tokens
 [LM] Plan song 1: 141 tokens
-[LM] Plan: 282 tokens over 2 songs, 140 steps, 14.1 s (100.7 ms/step)
+[LM] Plan: 282 tokens over 2 songs, 140 steps, 1.0 s (6.9 ms/step)
 [Test-Stages] Wrote tmp/song.json
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
@@ -38,9 +38,9 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
 [LM] Graph: 1509 nodes, T=85, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 85 tokens prefilled, 56 ms
+[LM] Plan song 0: 85 tokens prefilled, 52 ms
 [LM] Plan song 1: 85 tokens copied from song 0, 2 ms
-[LM] Plan prefill: 58 ms, top_k=1, songs=2
+[LM] Plan prefill: 54 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan step 100
@@ -48,30 +48,30 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Plan song 1: stop at step 140
 [LM] Plan song 0: 141 tokens
 [LM] Plan song 1: 141 tokens
-[LM] Plan: 282 tokens over 2 songs, 140 steps, 1.0 s (7.4 ms/step)
+[LM] Plan: 282 tokens over 2 songs, 140 steps, 1.0 s (6.9 ms/step)
 [LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
 [LM] Graph: 1509 nodes, T=211, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 211 tokens prefilled, 40 ms
+[LM] Plan song 0: 211 tokens prefilled, 39 ms
 [LM] Plan song 1: 211 tokens copied from song 0, 2 ms
-[LM] Plan prefill: 42 ms, top_k=1, songs=2
+[LM] Plan prefill: 40 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan song 0: stop at step 13
 [LM] Plan song 1: stop at step 13
 [LM] Plan song 0: 140 tokens
 [LM] Plan song 1: 140 tokens
-[LM] Plan: 280 tokens over 2 songs, 13 steps, 0.1 s (10.3 ms/step)
+[LM] Plan: 280 tokens over 2 songs, 13 steps, 0.1 s (9.8 ms/step)
 [LM] Cache: 2 sets x 32 slots, max_seq=276, 60.0 MB
 [LM] Graph: 1509 nodes, T=226, N=1, n_kv=256, head rows=32801
-[LM] Music song 0: 226 tokens prefilled, 38 ms
-[LM] Music song 1: 226 tokens copied from song 0, 2 ms
-[LM] Music prefill: 39 ms, top_k=1, songs=2
+[LM] Music song 0: 226 tokens prefilled, 36 ms
+[LM] Music song 1: 226 tokens copied from song 0, 1 ms
+[LM] Music prefill: 38 ms, top_k=1, songs=2
 [LM] Music step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=32801
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=276, head rows=32801
 [LM] Music song 0: 50 tokens (budget)
 [LM] Music song 1: 50 tokens (budget)
-[LM] Music: 100 tokens over 2 songs, 49 steps, 0.5 s (10.4 ms/step)
+[LM] Music: 100 tokens over 2 songs, 49 steps, 0.2 s (5.1 ms/step)
 [Test-Stages] Wrote tmp/song.json
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
@@ -85,9 +85,9 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
 [LM] Graph: 1509 nodes, T=94, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 94 tokens prefilled, 59 ms
+[LM] Plan song 0: 94 tokens prefilled, 53 ms
 [LM] Plan song 1: 94 tokens copied from song 0, 2 ms
-[LM] Plan prefill: 60 ms, top_k=1, songs=2
+[LM] Plan prefill: 55 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan step 100
@@ -95,31 +95,31 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Plan song 1: stop at step 131
 [LM] Plan song 0: 141 tokens
 [LM] Plan song 1: 141 tokens
-[LM] Plan: 282 tokens over 2 songs, 131 steps, 1.0 s (7.5 ms/step)
+[LM] Plan: 282 tokens over 2 songs, 131 steps, 0.9 s (6.9 ms/step)
 [LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
 [LM] Graph: 1509 nodes, T=211, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 211 tokens prefilled, 40 ms
+[LM] Plan song 0: 211 tokens prefilled, 39 ms
 [LM] Plan song 1: 211 tokens copied from song 0, 2 ms
-[LM] Plan prefill: 42 ms, top_k=1, songs=2
+[LM] Plan prefill: 40 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan song 0: stop at step 13
 [LM] Plan song 1: stop at step 13
 [LM] Plan song 0: 140 tokens
 [LM] Plan song 1: 140 tokens
-[LM] Plan: 280 tokens over 2 songs, 13 steps, 0.1 s (10.6 ms/step)
+[LM] Plan: 280 tokens over 2 songs, 13 steps, 0.1 s (9.8 ms/step)
 [LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
 [LM] Graph: 1509 nodes, T=217, N=1, n_kv=256, head rows=248077
 [LM] Plan song 0: 217 tokens prefilled, 37 ms
 [LM] Plan song 1: 217 tokens copied from song 0, 2 ms
-[LM] Plan prefill: 39 ms, top_k=1, songs=2
+[LM] Plan prefill: 38 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan song 0: stop at step 7
 [LM] Plan song 1: stop at step 7
 [LM] Plan song 0: 140 tokens
 [LM] Plan song 1: 140 tokens
-[LM] Plan: 280 tokens over 2 songs, 7 steps, 0.1 s (12.8 ms/step)
+[LM] Plan: 280 tokens over 2 songs, 7 steps, 0.1 s (12.4 ms/step)
 [LM] Cache: 2 sets x 32 slots, max_seq=1109, 86.0 MB
 [LM] Graph: 1509 nodes, T=224, N=1, n_kv=256, head rows=248077
 [LM] Plan song 0: 224 tokens prefilled, 36 ms
@@ -132,14 +132,14 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Plan: 280 tokens over 2 songs, 0 steps, 0.0 s (0.0 ms/step)
 [LM] Cache: 2 sets x 32 slots, max_seq=339, 62.0 MB
 [LM] Graph: 1509 nodes, T=289, N=1, n_kv=339, head rows=32801
-[LM] Music song 0: 289 tokens prefilled, 3078 ms
+[LM] Music song 0: 289 tokens prefilled, 51 ms
 [LM] Music song 1: 289 tokens copied from song 0, 2 ms
-[LM] Music prefill: 3087 ms, top_k=1, songs=2
+[LM] Music prefill: 53 ms, top_k=1, songs=2
 [LM] Music step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=339, head rows=32801
 [LM] Music song 0: 50 tokens (budget)
 [LM] Music song 1: 50 tokens (budget)
-[LM] Music: 100 tokens over 2 songs, 49 steps, 3.3 s (67.4 ms/step)
+[LM] Music: 100 tokens over 2 songs, 49 steps, 0.3 s (5.4 ms/step)
 [Test-Stages] Wrote tmp/song.json
 [Parity] stages-plan: 141 draws, 571 plan characters, 0 codes, 0 fields differing OK
 [Parity] stages-music: 205 draws, 570 plan characters, 50 codes, 0 fields differing OK

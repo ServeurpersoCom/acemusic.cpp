@@ -14,9 +14,9 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Loaded: 24L H=2048, layers 8-15 visited 2 times, vocab 280845, F32 activations
 [LM] Cache: 2 sets x 32 slots, max_seq=587, 69.7 MB
 [LM] Graph: 1509 nodes, T=75, N=1, n_kv=256, head rows=248077
-[LM] Plan song 0: 75 tokens prefilled, 3324 ms
+[LM] Plan song 0: 75 tokens prefilled, 50 ms
 [LM] Plan song 1: 75 tokens copied from song 0, 2 ms
-[LM] Plan prefill: 3332 ms, top_k=1, songs=2
+[LM] Plan prefill: 52 ms, top_k=1, songs=2
 [LM] Plan step 0
 [LM] Graph: 1509 nodes, T=1, N=2, n_kv=256, head rows=248077
 [LM] Plan step 100
@@ -24,7 +24,7 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Plan song 1: stop at step 166
 [LM] Plan song 0: 167 tokens
 [LM] Plan song 1: 167 tokens
-[LM] Plan: 334 tokens over 2 songs, 166 steps, 5.4 s (32.3 ms/step)
+[LM] Plan: 334 tokens over 2 songs, 166 steps, 1.1 s (6.8 ms/step)
 [Test-Generate] Wrote 167 ids to tmp/ids.bin
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
@@ -47,7 +47,7 @@ load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libg
 [LM] Score step 100
 [LM] Score song 0: 128 tokens (budget)
 [LM] Score song 1: 128 tokens (budget)
-[LM] Score: 256 tokens over 2 songs, 127 steps, 1.1 s (8.6 ms/step)
+[LM] Score: 256 tokens over 2 songs, 127 steps, 0.9 s (6.9 ms/step)
 [Test-Generate] Wrote 128 ids to tmp/ids.bin
 ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
   Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB

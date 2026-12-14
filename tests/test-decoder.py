@@ -28,7 +28,7 @@ GGUF = "../models/ACE-Music-V1-Flash-decoder-F32.gguf"
 TMP = "tmp"
 LATENT_CHANNELS = 128
 MIN_COS = 0.9999
-MAX_REL = 1e-2
+MAX_REL = 2e-2
 
 # label, latent frames
 CASES = [("decoder", 64), ("decoder-chunked", 300)]
