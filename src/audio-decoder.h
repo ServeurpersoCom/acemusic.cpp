@@ -195,7 +195,9 @@ static int audio_decoder_stride(int64_t kernel) {
 // is the transposed conv output s * j + slot - s / 2 (integer division, 0 for
 // a stride of 1). Interleaving the phases (position s * j + slot) therefore
 // puts output u at u + s / 2.
-// Phase (slot_t, slot_f) of output channel o is channel slot_f + stride_f * (slot_t + stride_t * o).
+// Phase (slot_t, slot_f) of output channel o is channel slot_f + stride_f * (slot_t + stride_t * o),
+// except on a block that doubles the frequency alone: there channel r + 2 * o holds the
+// phase of output slot r, slot_f = 1 - r, which the graph reads as a strided view.
 static void audio_decoder_stage_conv_t(AudioDecoderStages &  stages,
                                        struct ggml_tensor ** slot,
                                        const GGUFModel &     gf,
@@ -208,7 +210,8 @@ static void audio_decoder_stage_conv_t(AudioDecoderStages &  stages,
     for (int64_t o = 0; o < oc; o++) {
         for (int64_t slot_t = 0; slot_t < st; slot_t++) {
             for (int64_t slot_f = 0; slot_f < sf; slot_f++) {
-                const int64_t phase = slot_f + sf * (slot_t + st * o);
+                const int64_t r     = st == 1 && sf == 2 ? 1 - slot_f : slot_f;
+                const int64_t phase = r + sf * (slot_t + st * o);
                 for (int64_t tap_t = 0; tap_t < tt; tap_t++) {
                     for (int64_t tap_f = 0; tap_f < tf; tap_f++) {
                         const int64_t t   = slot_t + st * (tt - 1 - tap_t);
@@ -388,6 +391,14 @@ static struct ggml_tensor * audio_decoder_block(struct ggml_context * ctx,
     x = audio_decoder_snake(ctx, x, b->sa_mid, b->sb_mid);
     x = audio_decoder_conv(ctx, b->ctw, NULL, x);
 
+    if (b->stride_t == 1 && b->stride_f == 2) {
+        // output (t, 2 * f + r) is phase 1 - r at position f + r: the add reads the conv output
+        // through a view [T, 2, F/2, C] and writes the interleaved order
+        skip = ggml_interpolate(ctx, skip, T, F, skip->ne[2], 1, GGML_SCALE_MODE_NEAREST);
+        x    = ggml_view_4d(ctx, x, T, 2, F / 2, x->ne[2] / 2, x->nb[1] + x->nb[2], x->nb[1], 2 * x->nb[2], 0);
+        x    = ggml_add(ctx, x, ggml_reshape_4d(ctx, skip, T, 2, F / 2, skip->ne[2]));
+        return ggml_reshape_3d(ctx, x, T, F, x->ne[3]);
+    }
     if (b->stride_t > 1 || b->stride_f > 1) {
         skip = ggml_interpolate(ctx, skip, T, F, skip->ne[2], 1, GGML_SCALE_MODE_NEAREST);
         // a strided axis carries one extra phase group: output u sits at u + stride / 2
