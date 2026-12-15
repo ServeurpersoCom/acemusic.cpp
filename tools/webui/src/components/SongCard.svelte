@@ -9,10 +9,17 @@
 		Heart,
 		Type,
 		TriangleAlert,
-		Music
+		Music,
+		Cpu
 	} from '@lucide/svelte';
 	import { app, setRequest, toast } from '../lib/state.svelte.js';
-	import { transcribeSubmit, pollJob, jobResultTranscribe } from '../lib/api.js';
+	import {
+		transcribeSubmit,
+		pollJob,
+		jobResultTranscribe,
+		vaeEncode,
+		jobResultLatents
+	} from '../lib/api.js';
 	import { deleteSong, putSong } from '../lib/db.js';
 	import type { Song } from '../lib/types.js';
 	import Waveform from './Waveform.svelte';
@@ -55,6 +62,21 @@
 		a.download = `${safe}.vae`;
 		a.click();
 		URL.revokeObjectURL(url);
+	}
+
+	// Encode the audio of the card into its latents through /vae and keep
+	// them on the card, for an imported recording
+	async function encodeLatents() {
+		if (song.latents) return;
+		try {
+			const jobId = await vaeEncode(song.audio);
+			await pollJob(jobId);
+			song.latents = await jobResultLatents(jobId);
+			if (song.id != null) await putSong($state.snapshot(song));
+			toast('Latents computed: ' + song.name, 4000, true);
+		} catch (e) {
+			toast('Encoding failed: ' + (e instanceof Error ? e.message : String(e)));
+		}
 	}
 
 	let confirmDeleteOpen = $state(false);
@@ -146,6 +168,12 @@
 		{ icon: Pencil, label: 'Edit prompt', onSelect: load },
 		{ icon: Type, label: 'Rename song', onSelect: openRename },
 		{ icon: Download, label: 'Download audio', onSelect: downloadAudio },
+		{
+			icon: Cpu,
+			label: 'Compute VAE latents',
+			onSelect: encodeLatents,
+			disabled: !!song.latents || !app.props?.encoder
+		},
 		{
 			icon: Download,
 			label: 'Download VAE latents',

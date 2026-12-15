@@ -1,0 +1,62 @@
+ggml_metal_device_init: testing tensor API for f16 support
+ggml_metal_device_init: testing tensor API for bfloat support
+ggml_metal_library_init: using embedded metal library
+ggml_metal_library_compile_all: loaded 37 libraries from embedded data in 0.015 sec (max single = 0.015 sec)
+ggml_metal_rsets_init: creating a residency set collection (keep_alive = 180 s)
+ggml_metal_device_init: GPU name:   MTL0 (Apple M5 Max)
+ggml_metal_device_init: GPU family: MTLGPUFamilyApple10  (1010)
+ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)
+ggml_metal_device_init: simdgroup reduction   = true
+ggml_metal_device_init: simdgroup matrix mul. = true
+ggml_metal_device_init: has unified memory    = true
+ggml_metal_device_init: has bfloat            = true
+ggml_metal_device_init: has tensor            = true
+ggml_metal_device_init: use residency sets    = true
+ggml_metal_device_init: use shared buffers    = true
+ggml_metal_device_init: recommendedMaxWorkingSetSize  = 115448.73 MB
+[GGUF] ../models/ACE-Music-V1-Flash-encoder-BF16.gguf: 301 tensors, data at offset 23808
+ggml_metal_init: allocating
+ggml_metal_init: found device: Apple M5 Max
+ggml_metal_init: picking default device: Apple M5 Max
+ggml_metal_init: use fusion         = true
+ggml_metal_init: use concurrency    = true
+ggml_metal_init: use graph optimize = true
+[Load] AudioEncoder backend: MTL0 (CPU threads: 9)
+[AudioEncoder] Backend: MTL0, Weight buffer: 157.6 MB
+[AudioEncoder] Loaded: 2 streams, 6 layers of 768, window 128 every 96 frames
+[AudioEncoder] Graph: 747 nodes, T_latent=76
+[AudioEncoder] Encoded: T_audio=145000 (3.02s) -> T_latent=76, 71 ms
+ggml_metal_free: deallocating
+[Test-Encoder] Wrote 76 frames to ../encdata/got0.bin
+ggml_metal_device_init: testing tensor API for f16 support
+ggml_metal_device_init: testing tensor API for bfloat support
+ggml_metal_library_init: using embedded metal library
+ggml_metal_library_compile_all: loaded 37 libraries from embedded data in 0.016 sec (max single = 0.016 sec)
+ggml_metal_rsets_init: creating a residency set collection (keep_alive = 180 s)
+ggml_metal_device_init: GPU name:   MTL0 (Apple M5 Max)
+ggml_metal_device_init: GPU family: MTLGPUFamilyApple10  (1010)
+ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)
+ggml_metal_device_init: simdgroup reduction   = true
+ggml_metal_device_init: simdgroup matrix mul. = true
+ggml_metal_device_init: has unified memory    = true
+ggml_metal_device_init: has bfloat            = true
+ggml_metal_device_init: has tensor            = true
+ggml_metal_device_init: use residency sets    = true
+ggml_metal_device_init: use shared buffers    = true
+ggml_metal_device_init: recommendedMaxWorkingSetSize  = 115448.73 MB
+[GGUF] ../models/ACE-Music-V1-Flash-encoder-BF16.gguf: 301 tensors, data at offset 23808
+ggml_metal_init: allocating
+ggml_metal_init: found device: Apple M5 Max
+ggml_metal_init: picking default device: Apple M5 Max
+ggml_metal_init: use fusion         = true
+ggml_metal_init: use concurrency    = true
+ggml_metal_init: use graph optimize = true
+[Load] AudioEncoder backend: MTL0 (CPU threads: 9)
+[AudioEncoder] Backend: MTL0, Weight buffer: 157.6 MB
+[AudioEncoder] Loaded: 2 streams, 6 layers of 768, window 128 every 96 frames
+[AudioEncoder] Graph: 747 nodes, T_latent=128
+[AudioEncoder] Encoded: T_audio=720000 (15.00s) -> T_latent=375, 356 ms
+ggml_metal_free: deallocating
+[Test-Encoder] Wrote 375 frames to ../encdata/got1.bin
+[Parity] encoder: cos 1.000000 rel rms 8.196e-04 max abs 8.498e-03 OK
+[Parity] encoder-tiled: cos 0.999999 rel rms 1.277e-03 max abs 5.916e-03 OK

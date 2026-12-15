@@ -1,0 +1,26 @@
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+load_backend: loaded CUDA backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cuda.so
+load_backend: loaded Vulkan backend from /mnt/workspace/git/acemusic.cpp/build/libggml-vulkan.so
+load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cpu-zen4.so
+[GGUF] ../models/ACE-Music-V1-Flash-encoder-BF16.gguf: 301 tensors, data at offset 23808
+[Load] AudioEncoder backend: CUDA0 (CPU threads: 16)
+[AudioEncoder] Backend: CUDA0, Weight buffer: 157.6 MB
+[AudioEncoder] Loaded: 2 streams, 6 layers of 768, window 128 every 96 frames
+[AudioEncoder] Graph: 747 nodes, T_latent=76
+[AudioEncoder] Encoded: T_audio=145000 (3.02s) -> T_latent=76, 323 ms
+[Test-Encoder] Wrote 76 frames to tmp/latent.bin
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97309 MiB):
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97309 MiB
+load_backend: loaded CUDA backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cuda.so
+load_backend: loaded Vulkan backend from /mnt/workspace/git/acemusic.cpp/build/libggml-vulkan.so
+load_backend: loaded CPU backend from /mnt/workspace/git/acemusic.cpp/build/libggml-cpu-zen4.so
+[GGUF] ../models/ACE-Music-V1-Flash-encoder-BF16.gguf: 301 tensors, data at offset 23808
+[Load] AudioEncoder backend: CUDA0 (CPU threads: 16)
+[AudioEncoder] Backend: CUDA0, Weight buffer: 157.6 MB
+[AudioEncoder] Loaded: 2 streams, 6 layers of 768, window 128 every 96 frames
+[AudioEncoder] Graph: 747 nodes, T_latent=128
+[AudioEncoder] Encoded: T_audio=720000 (15.00s) -> T_latent=375, 530 ms
+[Test-Encoder] Wrote 375 frames to tmp/latent.bin
+[Parity] encoder: cos 1.000000 rel rms 9.740e-04 max abs 8.358e-03 OK
+[Parity] encoder-tiled: cos 0.999999 rel rms 1.361e-03 max abs 6.514e-03 OK

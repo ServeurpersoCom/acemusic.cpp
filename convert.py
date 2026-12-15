@@ -22,6 +22,14 @@
 #                                    shipped, its loop weights under loop.,
 #                                    with both config jsons and the BPE of
 #                                    lm/tokenizer.json)
+#   ACE-Music-V1-Flash/encoder/ -> ACE-Music-V1-Flash-encoder-BF16.gguf
+#                                   (ace_spec_encoder_v2 of
+#                                    romananderson/ACE-Music-V1-Flash-utils,
+#                                    Apache-2.0: a VAE encoder trained to
+#                                    the latents of the decoder, as shipped
+#                                    without its closed loop refiner, with
+#                                    its config values and the window of its
+#                                    reference tiling)
 #   MERT-v2-FullSong/ -> MERT-v2-FullSong-F32.gguf
 #                                   (the audio encoder: mel frontend tables,
 #                                    ConvNeXt subsampling and conformer layers,
@@ -49,6 +57,7 @@ COMPONENTS = {
     "decoder":     "ACE-Music-V1-Flash/decoder",
     "dit":         "ACE-Music-V1-Flash/dit",
     "lm":          "ACE-Music-V1-Flash/lm",
+    "encoder":     "ACE-Music-V1-Flash/encoder",
     "mert":        "MERT-v2-FullSong",
     "transcriber": "SheetSage2",
 }
@@ -66,7 +75,7 @@ def read_sf_header(path):
 
 def find_sf_files(model_dir):
     """Return the list of safetensors paths (single or sharded)."""
-    for single in ("model.safetensors", "weights.safetensors"):
+    for single in ("model.safetensors", "weights.safetensors", "ace_spec_encoder_v2.safetensors"):
         path = os.path.join(model_dir, single)
         if os.path.exists(path):
             return [path]
@@ -129,6 +138,40 @@ def convert_decoder():
     w.write_tensors_to_file()
     w.close()
     log("decoder", "wrote %s (%.1f MB)" % (out_path, os.path.getsize(out_path) / 1e6))
+
+# The closed loop refiner of the encoder runs the decoder on its first estimate
+# and corrects it from the spectral error. On generated songs it lowers the
+# similarity to the true latents and the fidelity of the decoded audio, at six
+# times the cost: the converter leaves it out.
+ENCODER_SKIP_PREFIX = "residual_corrector."
+
+def convert_encoder():
+    """ACE-Music-V1-Flash/encoder/ -> ACE-Music-V1-Flash-encoder-BF16.gguf"""
+    model_dir = os.path.join(CHECKPOINT_DIR, COMPONENTS["encoder"])
+    out_path = os.path.join(OUTPUT_DIR, "ACE-Music-V1-Flash-encoder-BF16.gguf")
+    path = find_sf_files(model_dir)[0]
+    with open(path, "rb") as f:
+        n = struct.unpack("<Q", f.read(8))[0]
+        header = json.loads(f.read(n))
+    cfg = json.loads(header["__metadata__"]["ace_spec_encoder_config"])
+    if cfg.get("arch") != "AceSpecEncoderV2":
+        raise SystemExit("%s: expected AceSpecEncoderV2, found %s" % (path, cfg.get("arch")))
+
+    w = gguf.GGUFWriter(out_path, arch="acemusic-encoder")
+    w.add_name("ACE Music V1 Flash VAE encoder (AceSpecEncoderV2 by romananderson)")
+    for key in ("latent_dim", "seq_dim", "seq_layers", "seq_heads"):
+        w.add_uint32("acemusic-encoder." + key, cfg[key])
+    # encode_track of the reference: windows of 128 latent frames every 96
+    w.add_uint32("acemusic-encoder.window_frames", 128)
+    w.add_uint32("acemusic-encoder.stride_frames", 96)
+    skip = {name for name in header if name.startswith(ENCODER_SKIP_PREFIX)}
+    stream_native_tensors(w, model_dir, "encoder", skip=skip)
+
+    w.write_header_to_file()
+    w.write_kv_data_to_file()
+    w.write_tensors_to_file()
+    w.close()
+    log("encoder", "wrote %s (%.1f MB)" % (out_path, os.path.getsize(out_path) / 1e6))
 
 def add_bpe(w, tokenizer_json, tag):
     """tokenizer.json -> token list, token types, merge list and pre-tokenizer name for bpe.h.
@@ -345,6 +388,9 @@ def convert(component):
     if component == "lm":
         convert_lm()
         return
+    if component == "encoder":
+        convert_encoder()
+        return
     if component == "mert":
         convert_mert()
         return
@@ -359,7 +405,7 @@ def main():
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    native = {"decoder": "F32", "dit": "BF16", "lm": "BF16", "mert": "F32", "transcriber": "F32"}
+    native = {"decoder": "F32", "dit": "BF16", "lm": "BF16", "encoder": "BF16", "mert": "F32", "transcriber": "F32"}
     converted = 0
     for comp in COMPONENTS:
         output_path = os.path.join(OUTPUT_DIR, "%s-%s.gguf" % (COMPONENTS[comp].replace("/", "-"), native[comp]))

@@ -40,6 +40,21 @@ export async function jobResultTranscribe(id: string): Promise<{ abc: string }> 
 	return res.json();
 }
 
+// POST /vae (multipart) with an audio part: encode a recording into its
+// latents, raw f32 [frames, 128], returns job ID
+export function vaeEncode(audio: Blob): Promise<string> {
+	const form = new FormData();
+	form.append('audio', audio, 'src.audio');
+	return submitJob('vae', { method: 'POST', body: form });
+}
+
+// GET /job?id=X&result=1 of an encode: the raw latents
+export async function jobResultLatents(id: string): Promise<Blob> {
+	const res = await fetch(`job?id=${encodeURIComponent(id)}&result=1`);
+	if (!res.ok) throw new Error(`${res.status} Result not ready`);
+	return res.blob();
+}
+
 // POST /vae (multipart): decode latents into audio in the given format,
 // returns job ID
 export function vaeDecode(latents: Blob, request: AceRequest, format: string): Promise<string> {

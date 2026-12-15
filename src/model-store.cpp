@@ -170,13 +170,18 @@ static void del_decoder(void * p) {
     delete static_cast<AudioDecoder *>(p);
 }
 
+static void del_encoder(void * p) {
+    audio_encoder_free(static_cast<AudioEncoder *>(p));
+    delete static_cast<AudioEncoder *>(p);
+}
+
 static void del_ss2(void * p) {
     ss2_free(static_cast<SheetSage2 *>(p));
     delete static_cast<SheetSage2 *>(p);
 }
 
 // Weight buffer size helpers: the transformers expose a WeightCtx at
-// m->wctx.buffer, the audio decoder exposes m->buf directly.
+// m->wctx.buffer, the audio decoder and encoder expose m->buf directly.
 static size_t bytes_of(const WeightCtx & w) {
     return w.buffer ? ggml_backend_buffer_get_size(w.buffer) : 0;
 }
@@ -232,6 +237,24 @@ AudioDecoder * store_require_decoder(ModelStore * s, const ModelKey & k) {
     }
     install_entry(s, k, m, m->buf ? ggml_backend_buffer_get_size(m->buf) : 0, "Decoder", del_decoder);
     fprintf(stderr, "[Store] Load Decoder: %.0f ms\n", t.ms());
+    return m;
+}
+
+AudioEncoder * store_require_encoder(ModelStore * s, const ModelKey & k) {
+    if (auto * hit = cache_hit<AudioEncoder>(s, k)) {
+        return hit;
+    }
+    if (s->policy == EVICT_STRICT) {
+        evict_conflicts(s, k);
+    }
+    Timer          t;
+    AudioEncoder * m = new AudioEncoder();
+    if (!audio_encoder_load(m, k.path.c_str())) {
+        delete m;
+        return nullptr;
+    }
+    install_entry(s, k, m, m->buf ? ggml_backend_buffer_get_size(m->buf) : 0, "Encoder", del_encoder);
+    fprintf(stderr, "[Store] Load Encoder: %.0f ms\n", t.ms());
     return m;
 }
 

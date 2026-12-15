@@ -45,6 +45,9 @@ export interface AceProps {
 	decoder: string;
 	// whether the server was given a transcriber, which serves /transcribe
 	transcriber: boolean;
+	// whether the server was given a VAE encoder, which turns audio into
+	// latents on /vae
+	encoder: boolean;
 	sample_rate: number;
 	frame_rate: number;
 	context: number;
@@ -70,7 +73,8 @@ export interface Song {
 	// announces in seconds, 0 before the server tells
 	rendering?: number;
 	// raw f32 [T * 128] latents the audio decoder produced this audio from.
-	// Present for songs from /synth and for .vae files opened.
+	// Present for songs from /synth, for .vae files opened and for audio the
+	// encoder turned into latents.
 	latents?: Blob;
 	// user-marked favorite, persisted across reloads. Acts as a sticky
 	// flag for the bulk "Delete non-favorites" action.

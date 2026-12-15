@@ -139,6 +139,10 @@ add_executable(am-transcribe tools/am-transcribe.cpp)
 target_link_libraries(am-transcribe PRIVATE yyjson)
 link_ggml_backends(am-transcribe)
 
+# neural-codec: audio to latents and back (audio encoder + audio decoder)
+add_executable(neural-codec tools/neural-codec.cpp)
+link_ggml_backends(neural-codec)
+
 # mp3-codec: MP3 encoder/decoder (standalone, no ggml needed)
 add_executable(mp3-codec tools/mp3-codec.cpp)
 target_include_directories(mp3-codec PRIVATE

@@ -1,6 +1,6 @@
 #pragma once
 // model-store.h: owner of the GGML modules of the pipeline (language model,
-// DiT, audio decoder, transcriber). The pipeline requires a module by key
+// DiT, audio decoder, VAE encoder, transcriber). The pipeline requires a module by key
 // and releases it when done; the store decides what stays in VRAM.
 //
 // One instance per (kind, path) for the whole process: two requires with
@@ -17,6 +17,7 @@
 // The store has no lock: the single worker thread of the server owns it.
 
 #include "audio-decoder.h"
+#include "audio-encoder.h"
 #include "bpe.h"
 #include "dit.h"
 #include "lm.h"
@@ -32,6 +33,7 @@ enum ModelKind {
     MODEL_LM,       // LM            the language model GGUF
     MODEL_DIT,      // DiT           the DiT GGUF
     MODEL_DECODER,  // AudioDecoder  the audio decoder GGUF
+    MODEL_ENCODER,  // AudioEncoder  the VAE encoder GGUF
     MODEL_SS2,      // SheetSage2    the transcriber GGUF
 };
 
@@ -54,6 +56,7 @@ EvictPolicy  store_policy(const ModelStore * s);
 LM *           store_require_lm(ModelStore * s, const ModelKey & k);
 DiT *          store_require_dit(ModelStore * s, const ModelKey & k);
 AudioDecoder * store_require_decoder(ModelStore * s, const ModelKey & k);
+AudioEncoder * store_require_encoder(ModelStore * s, const ModelKey & k);
 SheetSage2 *   store_require_ss2(ModelStore * s, const ModelKey & k);
 
 // Takes the pointer require returned; under EVICT_STRICT the module may be

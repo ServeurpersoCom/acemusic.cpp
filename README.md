@@ -22,6 +22,7 @@ https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/tree/main
 | Language model | ACE-Music-V1-Flash-lm-Q8_0.gguf | 2.09 GB |
 | DiT | ACE-Music-V1-Flash-dit-Q8_0.gguf | 3.20 GB |
 | Audio decoder | ACE-Music-V1-Flash-decoder-F32.gguf | 724 MB |
+| VAE encoder (optional) | ACE-Music-V1-Flash-encoder-BF16.gguf | 156 MB |
 | Audio encoder (optional) | MERT-v2-FullSong-Q8_0.gguf | 902 MB |
 | Transcriber (optional) | SheetSage2-Q8_0.gguf | 106 MB |
 
@@ -29,7 +30,9 @@ Q8_0 is near lossless. The language model and the DiT also ship in BF16 /
 Q6_K / Q5_K_M, the audio decoder in F32 only since its weights are the
 audio. The transcriber turns a recording into its score for covers, a head
 on the MERT audio encoder it finds beside it in the same quant; both ship
-in F32 / Q8_0 and load only when used.
+in F32 / Q8_0 and load only when used. The VAE encoder turns a recording
+into the latents the audio decoder reads; ACE Music does not publish one,
+this one is a network trained to them by romananderson (see Convert).
 
 Alternative: `./models.sh` downloads the default set automatically
 (needs `pip install hf`), `./models.sh --all` everything.
@@ -94,6 +97,8 @@ macOS auto-enables Metal and Accelerate BLAS with any of the above.
 
 To build the GGUFs locally from the official checkpoints instead, download
 [ACE-Music/ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash),
+for the VAE encoder `ace_spec_encoder_v2` of
+[romananderson/ACE-Music-V1-Flash-utils](https://huggingface.co/romananderson/ACE-Music-V1-Flash-utils),
 and for the transcriber [m-a-p/SheetSage2](https://huggingface.co/m-a-p/SheetSage2)
 with its base model [m-a-p/MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong)
 (both gated, accept their terms and `hf auth login` first), into
@@ -111,6 +116,7 @@ pip install hf gguf numpy py3langid==0.3.0 pretty_midi mir_eval
 | ACE-Music-V1-Flash-lm-BF16.gguf | Looped Qwen3.5 2B language model | 3.92 GB |
 | ACE-Music-V1-Flash-dit-BF16.gguf | Flow matching DiT, its two text encoders, the language identification model | 5.89 GB |
 | ACE-Music-V1-Flash-decoder-F32.gguf | Spectral audio decoder | 724 MB |
+| ACE-Music-V1-Flash-encoder-BF16.gguf | VAE encoder, its base pass without the closed loop refiner | 156 MB |
 | MERT-v2-FullSong-F32.gguf | MERT-v2 audio encoder | 2.53 GB |
 | SheetSage2-F32.gguf | SheetSage2 transcriber head and its MERT LoRA | 229 MB |
 
@@ -131,7 +137,9 @@ wrote, play and download tracks. The plan and the score come back into the
 form: edit them and generate again to vary the performance of the same
 composition. Open an MP3 or WAV to get it on a card, then Transcribe score
 or Transcribe melody from the card menu: the score lands in the score
-field, add your lyrics and a caption, and the model covers the song. Every
+field, add your lyrics and a caption, and the model covers the song.
+Compute VAE latents, with `--encoder`, encodes the audio of a card into
+the latents of the audio decoder, to download as a `.vae` file. Every
 track keeps its replay request, with the plan, the score, the music codes
 and the two seeds: rendering it again with other steps or another mode
 never runs the language model.
@@ -182,6 +190,18 @@ request file:
 A batch numbers its outputs (`song00.mp3`, song then variation), and every
 track gets its replay request next to it (`song.json`).
 
+`neural-codec` runs the VAE encoder and the audio decoder alone, audio to
+latents and back:
+
+```bash
+./build/neural-codec --encoder models/ACE-Music-V1-Flash-encoder-BF16.gguf --encode -i song.mp3 -o song.vae
+./build/neural-codec --decoder models/ACE-Music-V1-Flash-decoder-F32.gguf --decode -i song.vae -o song.wav
+```
+
+`.vae` is raw f32, 128 per frame at 25 Hz, the layout the server and the
+WebUI exchange; `--q8` and `--q4` write it quantized per frame (`.nac8`,
+26 kbit/s, and `.nac4`, 13.2 kbit/s), which the decode reads as well.
+
 ## Request
 
 Every field is optional but the caption. Unset fields take the defaults
@@ -223,6 +243,7 @@ Optional:
   --device <name>        Compute device: CUDA0, Vulkan0, MTL0, CPU...
                          (default: best available)
   --transcriber <gguf>   SheetSage2 GGUF, MERT beside it, enables /transcribe
+  --encoder <gguf>       VAE encoder GGUF, enables audio to latents on /vae
   --host <addr>          Listen address (default: 0.0.0.0)
   --port <N>             Listen port (default: 8087)
   --max-batch <N>        Song batch limit (default: 1)
@@ -247,6 +268,7 @@ Debug:
 | `GET /logs` | Server log as an SSE stream |
 | `POST /synth` | Submit a request (JSON), returns a job id |
 | `POST /transcribe` | Submit a recording (multipart `audio`, optional `melody_only`), returns a job id |
+| `POST /vae` | Multipart `audio` (with `--encoder`): its latents are the result; or `src_latents` (raw f32, 128 per frame, optional `request` for the output format): track 0 is the audio |
 | `GET /job?id=N` | Job status and, per track, the length in seconds its plan announces, `&result=1` fetches the result |
 | `GET /job?id=N&stream=T` | The audio of track T in the output format, as it renders, then the whole file |
 | `POST /job?id=N&cancel=1` | Cancel a job |
@@ -259,8 +281,11 @@ of its tracks, never part of its result.
 
 The code of this repository is MIT (`LICENSE`). The files adapted from the
 ACE Music v1 Flash code say so in their header and keep its Apache-2.0
-license (`src/ACE-Music-V1-Flash.LICENSE`). The model weights are not part
-of this repository and come with their own license, see above.
+license (`src/ACE-Music-V1-Flash.LICENSE`). `src/audio-encoder.h` follows
+`ace_spec_encoder_v2.py` of romananderson/ACE-Music-V1-Flash-utils and keeps
+its Apache-2.0 license. The model weights are not part of this repository
+and come with their own license, see above; the VAE encoder weights are
+Apache-2.0.
 
 ## Acknowledgements
 
@@ -268,6 +293,8 @@ Independent C++ implementation based on
 [ACE Music V1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) by
 ACE Music, whose code is Apache-2.0 (see `src/ACE-Music-V1-Flash.LICENSE`).
 All model weights are theirs, this is just a native backend.
+The VAE encoder is AceSpecEncoderV2 of
+[romananderson/ACE-Music-V1-Flash-utils](https://huggingface.co/romananderson/ACE-Music-V1-Flash-utils).
 The transcriber is [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) on
 [MERT-v2](https://huggingface.co/m-a-p/MERT-v2-FullSong) by MAP. The language
 identification model is [py3langid](https://github.com/adbar/py3langid)

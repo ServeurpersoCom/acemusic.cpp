@@ -441,6 +441,7 @@ static std::string g_lm_path;
 static std::string g_dit_path;
 static std::string g_decoder_path;
 static std::string g_transcriber_path;
+static std::string g_encoder_path;
 
 static void on_signal(int) {
     active_job_cancel();
@@ -475,6 +476,7 @@ static void handle_props(const httplib::Request &, httplib::Response & res) {
     yyjson_mut_obj_add_strncpy(doc, root, "dit", g_dit_path.c_str(), g_dit_path.size());
     yyjson_mut_obj_add_strncpy(doc, root, "decoder", g_decoder_path.c_str(), g_decoder_path.size());
     yyjson_mut_obj_add_bool(doc, root, "transcriber", !g_transcriber_path.empty());
+    yyjson_mut_obj_add_bool(doc, root, "encoder", !g_encoder_path.empty());
     yyjson_mut_obj_add_int(doc, root, "sample_rate", AUDIO_DECODER_SAMPLE_RATE);
     yyjson_mut_obj_add_int(doc, root, "frame_rate", LM_CODE_RATE);
     yyjson_mut_obj_add_int(doc, root, "context", LM_CONTEXT);
@@ -646,6 +648,25 @@ static void handle_stream(std::shared_ptr<Job> job, size_t track, httplib::Respo
         });
 }
 
+// Encode worker: the uploaded recording becomes its latents, raw f32
+// [T, 128] time major, the .vae layout
+static void run_vae_encode(std::shared_ptr<Job> job, std::vector<float> planar, int T, int sr) {
+    active_job_set(job);
+    fprintf(stderr, "[Server] VAE encode job %s: %.1f s of audio\n", job->id.c_str(), (double) T / sr);
+    std::vector<float> latents;
+    int                T_lat = 0;
+    bool               ok =
+        pipeline_encode(&g_pipeline, planar.data(), T, sr, &latents, &T_lat, server_cancel_job, (void *) &job->cancel);
+    active_job_set(nullptr);
+    if (!ok) {
+        job->status.store(job->cancel.load() ? JobStatus::CANCELLED : JobStatus::FAILED);
+        return;
+    }
+    job->result_body.assign(reinterpret_cast<const char *>(latents.data()), latents.size() * sizeof(float));
+    job->result_mime = "application/octet-stream";
+    job->status.store(JobStatus::DONE);
+}
+
 // Decode worker: uploaded latents become audio in the output format of the
 // request
 static void run_vae_decode(std::shared_ptr<Job> job, AceRequest request, std::vector<float> latents, int T_lat) {
@@ -713,6 +734,7 @@ static void print_usage(const char * prog) {
             "  --device <name>        Compute device: CUDA0, Vulkan0, MTL0, CPU...\n"
             "                         (default: best available)\n"
             "  --transcriber <gguf>   SheetSage2 GGUF, MERT beside it, enables /transcribe\n"
+            "  --encoder <gguf>       VAE encoder GGUF, enables audio to latents on /vae\n"
             "  --host <addr>          Listen address (default: 0.0.0.0)\n"
             "  --port <N>             Listen port (default: 8087)\n"
             "  --max-batch <N>        Song batch limit (default: 1)\n"
@@ -753,6 +775,8 @@ int main(int argc, char ** argv) {
             device = argv[++i];
         } else if (!strcmp(argv[i], "--transcriber") && !last) {
             g_transcriber_path = argv[++i];
+        } else if (!strcmp(argv[i], "--encoder") && !last) {
+            g_encoder_path = argv[++i];
         } else if (!strcmp(argv[i], "--host") && !last) {
             host = argv[++i];
         } else if (!strcmp(argv[i], "--port") && !last) {
@@ -796,6 +820,7 @@ int main(int argc, char ** argv) {
     // models never resident together)
     g_pipeline.store            = store_create(g_low_vram ? EVICT_STRICT : EVICT_NEVER);
     g_pipeline.transcriber_path = g_transcriber_path;
+    g_pipeline.encoder_path     = g_encoder_path;
     if (!pipeline_configure(&g_pipeline, g_lm_path.c_str(), g_dit_path.c_str(), g_decoder_path.c_str(), params)) {
         store_free(g_pipeline.store);
         return 1;
@@ -870,14 +895,49 @@ int main(int argc, char ** argv) {
         });
     }
 
-    // POST /vae, multipart/form-data: a "src_latents" part (raw f32 [T, 128]
-    // time major) and an optional "request" part whose output format and
-    // bitrate drive the decode. The audio is track 0 of the job, which has
-    // no result: the client holds the latents it sent.
+    // POST /vae, multipart/form-data: exactly one of an "audio" part (WAV or
+    // MP3, encode: the raw latents are the result) or a "src_latents" part
+    // (raw f32 [T, 128] time major, decode: the audio is track 0 of the job,
+    // which has no result: the client holds the latents it sent), and an
+    // optional "request" part whose output format and bitrate drive the decode.
     svr.Post("/vae", [](const httplib::Request & req, httplib::Response & res) {
-        if (!req.is_multipart_form_data() || !req.form.has_file("src_latents")) {
+        const bool has_audio   = req.is_multipart_form_data() && req.form.has_file("audio");
+        const bool has_latents = req.is_multipart_form_data() && req.form.has_file("src_latents");
+        if (has_audio == has_latents) {
             res.status = 400;
-            res.set_content(json_string("error", "multipart src_latents part required"), "application/json");
+            res.set_content(json_string("error", "provide exactly one of audio (encode) or src_latents (decode)"),
+                            "application/json");
+            return;
+        }
+        if (has_audio) {
+            if (g_encoder_path.empty()) {
+                res.status = 400;
+                res.set_content(json_string("error", "no VAE encoder: start the server with --encoder"),
+                                "application/json");
+                return;
+            }
+            const std::string & file = req.form.get_file("audio").content;
+            int                 T = 0, sr = 0;
+            float *             planar = audio_read_buf((const uint8_t *) file.data(), file.size(), &T, &sr);
+            if (!planar) {
+                res.status = 400;
+                res.set_content(json_string("error", "cannot decode the audio part, WAV or MP3 expected"),
+                                "application/json");
+                return;
+            }
+            if ((double) T / sr > LM_DURATION_MAX) {
+                free(planar);
+                res.status = 400;
+                res.set_content(json_string("error", "audio of " + std::to_string(T / sr) + " s, at most " +
+                                                         std::to_string((int) LM_DURATION_MAX) + " s"),
+                                "application/json");
+                return;
+            }
+            std::vector<float> audio(planar, planar + (size_t) 2 * T);
+            free(planar);
+            auto job = job_create();
+            work_push([job, audio, T, sr] { run_vae_encode(job, audio, T, sr); });
+            res.set_content(json_string("id", job->id), "application/json");
             return;
         }
         AceRequest request;

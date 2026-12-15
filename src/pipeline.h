@@ -12,6 +12,7 @@
 // of the store. A request that carries its plan and its music codes
 // never loads the language model.
 
+#include "audio-resample.h"
 #include "debug.h"
 #include "model-store.h"
 #include "render.h"
@@ -51,6 +52,7 @@ struct AcePipeline {
     std::string       dit_path;          // the DiT GGUF, its tokenizer and the language identification
     std::string       decoder_path;
     std::string       transcriber_path;  // the SheetSage2 GGUF, empty without one
+    std::string       encoder_path;      // the VAE encoder GGUF, empty without one
     AcePipelineParams params;
     DebugDumper       dumper;
 };
@@ -99,7 +101,7 @@ static std::string pipeline_format_tokens(const std::vector<int> & tokens) {
 }
 
 // Record the paths and the knobs, load the two tokenizers and check that the
-// audio decoder and the transcriber with its MERT open. No GPU module loads
+// audio decoder, the VAE encoder and the transcriber with its MERT open. No GPU module loads
 // here, the first generate requires them.
 static bool pipeline_configure(AcePipeline *             p,
                                const char *              lm_path,
@@ -118,6 +120,7 @@ static bool pipeline_configure(AcePipeline *             p,
         fprintf(stderr, "[Pipeline] FP16 clamp enabled\n");
     }
     return store_bpe(p->store, lm_path) && store_bpe(p->store, dit_path) && gf_check(decoder_path) &&
+           (p->encoder_path.empty() || gf_check(p->encoder_path.c_str())) &&
            (p->transcriber_path.empty() || ss2_check(p->transcriber_path.c_str()));
 }
 
@@ -164,6 +167,14 @@ static AudioDecoder * require_decoder(AcePipeline * p) {
     return m;
 }
 
+static AudioEncoder * require_encoder(AcePipeline * p) {
+    if (p->encoder_path.empty()) {
+        fprintf(stderr, "[Pipeline] FATAL: no VAE encoder configured\n");
+        return nullptr;
+    }
+    return store_require_encoder(p->store, { MODEL_ENCODER, p->encoder_path });
+}
+
 static SheetSage2 * require_ss2(AcePipeline * p) {
     if (p->transcriber_path.empty()) {
         fprintf(stderr, "[Pipeline] FATAL: no transcriber configured\n");
@@ -190,6 +201,41 @@ static bool pipeline_decode(AcePipeline *        p,
     audio->resize(AUDIO_DECODER_SIDES * (size_t) T_lat * dec->samples_per_latent);
     *T_audio = audio_decoder_decode(dec, latents, T_lat, audio->data());
     return *T_audio > 0;
+}
+
+// A recording to its latents: planar stereo at any rate, each channel
+// resampled to 48 kHz, through the VAE encoder; [T_lat, 128] time major
+static bool pipeline_encode(AcePipeline *        p,
+                            const float *        planar,
+                            int                  T,
+                            int                  sr,
+                            std::vector<float> * latents,
+                            int *                T_lat,
+                            bool (*cancelled)(void *),
+                            void * cancel_data) {
+    std::vector<float> audio(planar, planar + (size_t) 2 * T);
+    int                T_audio = T;
+    if (sr != AUDIO_DECODER_SAMPLE_RATE) {
+        float * rs = audio_resample(planar, T, sr, AUDIO_DECODER_SAMPLE_RATE, 2, &T_audio);
+        if (!rs) {
+            return false;
+        }
+        audio.assign(rs, rs + (size_t) 2 * T_audio);
+        free(rs);
+    }
+    AudioEncoder * enc = require_encoder(p);
+    if (!enc) {
+        return false;
+    }
+    ModelHandle handle(p->store, enc);
+    latents->resize((size_t) ((T_audio + enc->samples_per_latent - 1) / enc->samples_per_latent + 1) *
+                    enc->latent_channels);
+    *T_lat = audio_encoder_encode(enc, audio.data(), T_audio, latents->data(), cancelled, cancel_data);
+    if (*T_lat < 1) {
+        return false;
+    }
+    latents->resize((size_t) *T_lat * enc->latent_channels);
+    return true;
 }
 
 // A recording to the ABC score of its lead sheet, or of its melody alone

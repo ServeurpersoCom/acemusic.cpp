@@ -2,6 +2,10 @@
 add_executable(test-decoder test-decoder.cpp)
 link_ggml_backends(test-decoder)
 
+# test-encoder: audio encoder parity harness against the torch reference.
+add_executable(test-encoder test-encoder.cpp)
+link_ggml_backends(test-encoder)
+
 # test-dit: DiT text encoders and backbone parity harness against the torch reference.
 add_executable(test-dit test-dit.cpp)
 target_link_libraries(test-dit PRIVATE yyjson)
