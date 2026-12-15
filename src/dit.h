@@ -112,7 +112,7 @@ static bool dit_load(DiT * m, const char * path) {
     m->shift          = (float) yyjson_get_num(yyjson_obj_get(yyjson_obj_get(root, "sampler"), "shift"));
     yyjson_doc_free(doc);
 
-    BackendPair bp = backend_init("DiT");
+    BackendPair bp = backend_init("DiT", BACKEND_LANE_AUDIO);
     m->backend     = bp.backend;
     m->cpu_backend = bp.cpu_backend;
     m->sched       = backend_sched_new(bp, DIT_GRAPH_NODES);
@@ -374,5 +374,5 @@ static void dit_free(DiT * m) {
     ggml_backend_sched_free(m->sched);
     wctx_free(&m->wctx);
     gf_close(&m->gf);
-    backend_release(m->backend, m->cpu_backend);
+    backend_release(BACKEND_LANE_AUDIO);
 }

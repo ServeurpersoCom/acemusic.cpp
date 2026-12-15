@@ -299,7 +299,7 @@ static bool audio_decoder_load(AudioDecoder * m, const char * path) {
     for (AudioDecoderStage & s : stages) {
         *s.slot = ggml_new_tensor(m->weight_ctx, s.type, 4, s.ne);
     }
-    BackendPair bp = backend_init("AudioDecoder");
+    BackendPair bp = backend_init("AudioDecoder", BACKEND_LANE_AUDIO);
     m->backend     = bp.backend;
     m->cpu_backend = bp.cpu_backend;
     m->sched       = backend_sched_new(bp, AUDIO_DECODER_GRAPH_NODES);
@@ -553,6 +553,6 @@ static void audio_decoder_free(AudioDecoder * m) {
     if (m->weight_ctx) {
         ggml_free(m->weight_ctx);
     }
-    backend_release(m->backend, m->cpu_backend);
+    backend_release(BACKEND_LANE_AUDIO);
     *m = {};
 }

@@ -307,7 +307,7 @@ static bool ss2_load(SheetSage2 * m, const char * gguf_path) {
     ss2_load_tokenizer(m, gf_get_str(gf, "sheetsage2.tokenizer_json"));
     const SS2Config & c = m->cfg;
 
-    BackendPair bp    = backend_init("SheetSage");
+    BackendPair bp    = backend_init("SheetSage", BACKEND_LANE_TOKENS);
     m->backend        = bp.backend;
     m->cpu_backend    = bp.cpu_backend;
     m->sched          = backend_sched_new(bp, SS2_GRAPH_NODES);
@@ -348,7 +348,7 @@ static void ss2_free(SheetSage2 * m) {
     if (m->sched) {
         ggml_backend_sched_free(m->sched);
     }
-    backend_release(m->backend, m->cpu_backend);
+    backend_release(BACKEND_LANE_TOKENS);
 }
 
 // Encoder: mel [n_mels, T_mel] -> memory [d_model, T] with T = T_mel / 4, and

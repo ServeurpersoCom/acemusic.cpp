@@ -20,9 +20,13 @@
 #include "task-types.h"
 #include "timer.h"
 
+#include <atomic>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 static const float PIPELINE_DURATION_MIN = 0.08f;  // seconds, two music codes
@@ -375,6 +379,70 @@ static bool pipeline_render(void * data, int index, const LMSong & song, bool cl
     return true;
 }
 
+// The render of a request that streams, on a thread of its own beside the language
+// model: the music stage posts the state of a song after each step, the thread renders
+// what the latest state of each song allows. The two run on their own backend lanes.
+struct PipelineLive {
+    PipelineRender *        render;
+    std::mutex              mtx;
+    std::condition_variable cv;
+    std::vector<LMSong>     latest;  // per song, the last state posted
+    std::vector<bool>       fresh;   // per song, latest holds a state not rendered yet
+    std::vector<bool>       closed;  // per song, latest holds its last code
+    bool                    done = false;
+    std::atomic<bool>       failed{ false };
+};
+
+static bool pipeline_live_cancelled(void * data) {
+    return pipeline_cancelled(((PipelineLive *) data)->render);
+}
+
+// Music stage callback: hand the state of a song to the render thread
+static bool pipeline_live_post(void * data, int index, const LMSong & song, bool closed) {
+    PipelineLive * l = (PipelineLive *) data;
+    if (l->failed.load()) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(l->mtx);
+    l->latest[(size_t) index] = song;
+    l->fresh[(size_t) index]  = true;
+    l->closed[(size_t) index] = closed;
+    l->cv.notify_one();
+    return true;
+}
+
+// Render thread: the latest state of each song until no state will come or the
+// request is cancelled
+static void pipeline_live_run(PipelineLive * l) {
+    std::unique_lock<std::mutex> lock(l->mtx);
+    for (;;) {
+        if (pipeline_cancelled(l->render)) {
+            return;
+        }
+        size_t index = 0;
+        while (index < l->fresh.size() && !l->fresh[index]) {
+            index++;
+        }
+        if (index == l->fresh.size()) {
+            if (l->done) {
+                return;
+            }
+            l->cv.wait(lock);
+            continue;
+        }
+        LMSong     song   = l->latest[index];
+        const bool closed = l->closed[index];
+        l->fresh[index]   = false;
+        lock.unlock();
+        const bool ok = pipeline_render(l->render, (int) index, song, closed);
+        lock.lock();
+        if (!ok) {
+            l->failed.store(true);
+            return;
+        }
+    }
+}
+
 // The songs of a request: the plan and the codes it carries, or the stages of the
 // language model, which leaves the store on return
 static bool pipeline_songs(AcePipeline *         p,
@@ -411,7 +479,8 @@ static bool pipeline_songs(AcePipeline *         p,
 // or cancellation; a song that fails alone is dropped with a log line.
 //
 // Under a store that keeps every model resident, a request that streams
-// renders each window while the language model writes the codes after it.
+// renders each window on a thread of its own while the language model writes
+// the codes after it.
 // Otherwise the songs render after their last code, and under a store that
 // keeps one model at a time every latent renders before the first audio.
 // The audio is the same either way.
@@ -457,8 +526,23 @@ static bool pipeline_generate(AcePipeline *          p,
     render.dit = dit;
     render.dec = dec;
     render.tok = store_bpe(p->store, p->dit_path.c_str());
-    if (live && !pipeline_songs(p, r, job, { pipeline_cancelled, pipeline_render, &render }, &songs)) {
-        return false;
+    if (live) {
+        PipelineLive l;
+        l.render = &render;
+        l.latest.resize((size_t) r.lm_batch_size);
+        l.fresh.assign((size_t) r.lm_batch_size, false);
+        l.closed.assign((size_t) r.lm_batch_size, false);
+        std::thread thread(pipeline_live_run, &l);
+        const bool  ok = pipeline_songs(p, r, job, { pipeline_live_cancelled, pipeline_live_post, &l }, &songs);
+        {
+            std::lock_guard<std::mutex> lock(l.mtx);
+            l.done = true;
+            l.cv.notify_one();
+        }
+        thread.join();
+        if (!ok || l.failed.load()) {
+            return false;
+        }
     }
     for (size_t i = 0; i < songs.size(); i++) {
         if (!songs[i].error.empty()) {

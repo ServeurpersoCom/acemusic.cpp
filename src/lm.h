@@ -154,7 +154,7 @@ static bool lm_load(LM * m, const char * path) {
     yyjson_doc_free(doc);
     yyjson_doc_free(loop);
 
-    BackendPair bp = backend_init("LM");
+    BackendPair bp = backend_init("LM", BACKEND_LANE_TOKENS);
     m->backend     = bp.backend;
     m->cpu_backend = bp.cpu_backend;
     m->sched       = backend_sched_new(bp, LM_GRAPH_NODES);
@@ -413,5 +413,5 @@ static void lm_free(LM * m) {
     graph_arena_free(&m->arena);
     ggml_backend_sched_free(m->sched);
     wctx_free(&m->wctx);
-    backend_release(m->backend, m->cpu_backend);
+    backend_release(BACKEND_LANE_TOKENS);
 }

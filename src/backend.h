@@ -15,9 +15,18 @@ struct BackendPair {
     bool           has_gpu;
 };
 
-// Cached backend state (shared across all modules in the same binary)
-static BackendPair g_backend_cache = {};
-static int         g_backend_refs  = 0;
+// A lane is one backend instance, so one queue of work on the device: the
+// language model and the transcriber run on the tokens lane, the DiT and the
+// audio decoder on the audio lane, so the two run at the same time.
+enum BackendLane {
+    BACKEND_LANE_TOKENS,
+    BACKEND_LANE_AUDIO,
+    BACKEND_LANES,
+};
+
+// The backends of each lane, shared by the modules of the lane
+static BackendPair g_backend_cache[BACKEND_LANES] = {};
+static int         g_backend_refs[BACKEND_LANES]  = {};
 
 // Physical core count heuristic (logical / 2 for HT/SMT).
 // Used for GGML CPU thread count: GEMM shares SIMD units across hyperthreads,
@@ -114,17 +123,17 @@ static bool backend_set_device(const char * name) {
     return true;
 }
 
-// Initialize backends: the device named by --device or the best available
-// one (CUDA, Metal, Vulkan...), with CPU beside it.
+// Initialize the backends of a lane: the device named by --device or the
+// best available one (CUDA, Metal, Vulkan...), with CPU beside it.
 // label: log prefix, e.g. "DiT", "AudioDecoder"
-// Subsequent calls reuse the same backend (single VMM pool).
-static BackendPair backend_init(const char * label) {
+// Subsequent calls on the lane reuse its backends (single VMM pool).
+static BackendPair backend_init(const char * label, BackendLane lane) {
     backend_load();
 
-    if (g_backend_refs > 0) {
-        g_backend_refs++;
-        fprintf(stderr, "[Load] %s backend: %s (shared)\n", label, ggml_backend_name(g_backend_cache.backend));
-        return g_backend_cache;
+    if (g_backend_refs[lane] > 0) {
+        g_backend_refs[lane]++;
+        fprintf(stderr, "[Load] %s backend: %s (shared)\n", label, ggml_backend_name(g_backend_cache[lane].backend));
+        return g_backend_cache[lane];
     }
 
     BackendPair bp = {};
@@ -149,25 +158,26 @@ static BackendPair backend_init(const char * label) {
     bp.has_gpu = !best_is_cpu;
     fprintf(stderr, "[Load] %s backend: %s (CPU threads: %d)\n", label, ggml_backend_name(bp.backend), n_threads);
 
-    g_backend_cache = bp;
-    g_backend_refs  = 1;
+    g_backend_cache[lane] = bp;
+    g_backend_refs[lane]  = 1;
     return bp;
 }
 
-// Release a backend reference. Frees GPU + CPU backends when refcount hits 0.
-static void backend_release(ggml_backend_t backend, ggml_backend_t cpu_backend) {
-    if (g_backend_refs <= 0) {
+// Release a reference to the backends of a lane, freed with the last one
+static void backend_release(BackendLane lane) {
+    if (g_backend_refs[lane] <= 0) {
         return;
     }
-    g_backend_refs--;
-    if (g_backend_refs == 0) {
-        if (backend && backend != cpu_backend) {
-            ggml_backend_free(backend);
+    g_backend_refs[lane]--;
+    if (g_backend_refs[lane] == 0) {
+        BackendPair & bp = g_backend_cache[lane];
+        if (bp.backend && bp.backend != bp.cpu_backend) {
+            ggml_backend_free(bp.backend);
         }
-        if (cpu_backend) {
-            ggml_backend_free(cpu_backend);
+        if (bp.cpu_backend) {
+            ggml_backend_free(bp.cpu_backend);
         }
-        g_backend_cache = {};
+        bp = {};
     }
 }
 
