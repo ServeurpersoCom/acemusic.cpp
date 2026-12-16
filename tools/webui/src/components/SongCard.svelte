@@ -132,7 +132,7 @@
 			app.request.music_tokens = result.codes;
 			toast('Tokenized into the music codes: ' + song.name, 4000, true);
 		} catch (e) {
-			toast('Tokenize failed: ' + (e instanceof Error ? e.message : String(e)));
+			toast('Tokenization failed: ' + (e instanceof Error ? e.message : String(e)));
 		}
 	}
 
