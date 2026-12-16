@@ -10,6 +10,7 @@
 		Type,
 		TriangleAlert,
 		Music,
+		AudioWaveform,
 		Cpu
 	} from '@lucide/svelte';
 	import { app, setRequest, toast } from '../lib/state.svelte.js';
@@ -232,19 +233,19 @@
 			disabled: !!song.latents || !app.props?.encoder
 		},
 		{
-			icon: Cpu,
+			icon: Download,
+			label: 'Download VAE latents',
+			onSelect: downloadLatents,
+			disabled: !song.latents
+		},
+		{
+			icon: AudioWaveform,
 			label: 'Tokenize audio',
 			onSelect: tokenize,
 			disabled: !app.props?.tokenizer || !song.latents,
 			title: !song.latents
 				? 'Compute VAE latents first'
 				: 'Music codes of the card into the form, read under its caption and lyrics'
-		},
-		{
-			icon: Download,
-			label: 'Download VAE latents',
-			onSelect: downloadLatents,
-			disabled: !song.latents
 		},
 		{
 			icon: Music,
