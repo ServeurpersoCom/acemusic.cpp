@@ -670,7 +670,7 @@
 			<div class="section-title">Music codes</div>
 			<textarea
 				rows="4"
-				placeholder="Comma separated codes, 25 per second. With the plan they were written under, they render without the language model."
+				placeholder="Comma separated codes, 25 per second. They render without the language model, under the plan or else the caption and the lyrics."
 				bind:value={app.request.music_tokens}
 			></textarea>
 		</div>

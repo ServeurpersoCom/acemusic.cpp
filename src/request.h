@@ -64,8 +64,10 @@ struct AceRequest {
     LMSampling music_sampling;
 
     // music codes (CSV, 25 per second). Non empty replaces the language
-    // model altogether and needs the plan the codes were written under, so
-    // re-rendering with other steps or another mode costs no token loop.
+    // model altogether, so re-rendering with other steps or another mode
+    // costs no token loop. The DiT reads the plan they were written under,
+    // or without one the caption, the lyrics and the metas of the request,
+    // the length that of the codes.
     std::string music_tokens;  // ""
 
     // continuation: the music codes (CSV) of a source song, its latents sent

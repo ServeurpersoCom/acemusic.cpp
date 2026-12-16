@@ -325,10 +325,6 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
                 PIPELINE_DURATION_MIN, PIPELINE_BPM_MIN, PIPELINE_BPM_MAX);
         return false;
     }
-    if (!r.music_tokens.empty() && r.plan.empty()) {
-        fprintf(stderr, "[Pipeline] FATAL: music codes come with the plan they were written under\n");
-        return false;
-    }
     if (!r.source_tokens.empty() && (!r.music_tokens.empty() || !r.streaming)) {
         fprintf(stderr,
                 "[Pipeline] FATAL: a continuation (source_tokens) renders in windows (streaming) and has no "
@@ -584,15 +580,26 @@ static bool pipeline_songs(AcePipeline *         p,
                            const LMStagesWatch & watch,
                            std::vector<LMSong> * songs) {
     if (!r.music_tokens.empty()) {
-        // the plan and the codes are given: the conditions read from the plan, no token loop
+        // the codes are given, no token loop: the conditions read from the plan, or without
+        // one from the request, the length that of the codes
         LMSong      song;
         std::string forced;
-        if (!lm_close_plan(job, LMPlan(), job.plan, false, &song, &forced) || !song.error.empty()) {
+        if (!job.plan.empty() &&
+            (!lm_close_plan(job, LMPlan(), job.plan, false, &song, &forced) || !song.error.empty())) {
             fprintf(stderr, "[Pipeline] FATAL: the plan of the request cannot be read\n");
             return false;
         }
         if (!pipeline_parse_tokens(r.music_tokens, LM_MUSIC_CODES, &song.codes)) {
             return false;
+        }
+        if (job.plan.empty()) {
+            song.condition = { job.caption,
+                               job.lyrics,
+                               job.bpm,
+                               job.timesignature,
+                               job.keyscale,
+                               "",
+                               (double) song.codes.size() / LM_CODE_RATE };
         }
         song.score = job.score;
         songs->assign((size_t) r.lm_batch_size, song);
