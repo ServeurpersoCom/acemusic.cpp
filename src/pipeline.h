@@ -580,18 +580,45 @@ static bool pipeline_songs(AcePipeline *         p,
                            const LMStagesWatch & watch,
                            std::vector<LMSong> * songs) {
     if (!r.music_tokens.empty()) {
-        // the codes are given, no token loop: the conditions read from the plan, or without
-        // one from the request, the length that of the codes
-        LMSong      song;
+        // the codes are given, no music stage: the conditions read from the plan, or without
+        // one from the request, the length that of the codes. The values the request gives
+        // stand in the plan as in a generation: a plan that departs from one is cut there and
+        // the language model writes on from the given value, its length that of the codes.
+        LMSong           song;
+        std::vector<int> codes;
+        if (!pipeline_parse_tokens(r.music_tokens, LM_MUSIC_CODES, &codes)) {
+            return false;
+        }
+        LMPlan given;
+        given.bpm           = job.bpm;
+        given.keyscale      = job.keyscale;
+        given.timesignature = job.timesignature;
         std::string forced;
-        if (!job.plan.empty() &&
-            (!lm_close_plan(job, LMPlan(), job.plan, false, &song, &forced) || !song.error.empty())) {
+        if (!job.plan.empty() && lm_plan_force(job.plan, given, &forced)) {
+            LM * lm = require_lm(p);
+            if (!lm) {
+                return false;
+            }
+            ModelHandle          handle(p->store, lm);
+            const BPETokenizer * tok = store_bpe(p->store, p->lm_path.c_str());
+            LMTokens             tokens;
+            LMJob                plan_job = job;
+            plan_job.abc                  = false;
+            plan_job.music                = false;
+            plan_job.duration             = (double) codes.size() / LM_CODE_RATE;
+            plan_job.max_duration         = std::max(job.max_duration, plan_job.duration);
+            std::vector<LMSong> written;
+            if (!lm_tokens_load(tok, &tokens) || !lm_run_stages(lm, tok, tokens, plan_job, 1, &written, watch) ||
+                !written[0].error.empty()) {
+                return false;
+            }
+            song = written[0];
+        } else if (!job.plan.empty() &&
+                   (!lm_close_plan(job, LMPlan(), job.plan, false, &song, &forced) || !song.error.empty())) {
             fprintf(stderr, "[Pipeline] FATAL: the plan of the request cannot be read\n");
             return false;
         }
-        if (!pipeline_parse_tokens(r.music_tokens, LM_MUSIC_CODES, &song.codes)) {
-            return false;
-        }
+        song.codes = codes;
         if (job.plan.empty()) {
             song.condition = { job.caption,
                                job.lyrics,
