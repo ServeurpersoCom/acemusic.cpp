@@ -3,14 +3,16 @@
 
 	let {
 		onclick,
+		disabled = false,
 		children
 	}: {
 		onclick: (e: MouseEvent) => void;
+		disabled?: boolean;
 		children: Snippet;
 	} = $props();
 </script>
 
-<button type="button" {onclick}>{@render children()}</button>
+<button type="button" {onclick} {disabled}>{@render children()}</button>
 
 <style>
 	button {
@@ -22,7 +24,11 @@
 		font-size: 0.8rem;
 		border-radius: 3px;
 	}
-	button:hover {
+	button:hover:enabled {
 		background: var(--bg-btn-hover);
+	}
+	button:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 </style>
