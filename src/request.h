@@ -33,7 +33,8 @@ struct AceRequest {
 
     // target length in seconds, the budget the music stage stops at. -1
     // lets the plan choose it, a length above 600 counts as 600.
-    float duration;  // -1
+    double duration;  // -1
+    std::string duration_mode;  // "": original budget, "auto": plan chooses, "target": allow an ending, "limit": ceiling only
 
     // generation. Two seeds: the token draw consumes lm_seed as a Philox key,
     // the flow noise consumes seed. Splitting them is ours, the release runs
@@ -90,7 +91,8 @@ struct AceRequest {
 // fills every field with its default
 void request_init(AceRequest * r);
 
-// parses a JSON string, missing fields keep their default
+// Pass the complete string for untrusted input: a C string ends at the first NUL.
+bool request_parse_json(AceRequest * r, const std::string & json);
 bool request_parse_json(AceRequest * r, const char * json);
 
 // parses a JSON file, missing fields keep their default

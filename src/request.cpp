@@ -2,18 +2,19 @@
 
 #include "request.h"
 
+#include "duration.h"
 #include "task-types.h"
 #include "yyjson.h"
 
 #include <cstdio>
 #include <cstring>
 #include <random>
+#include <set>
 #include <string>
+#include <vector>
 
-// FP_TO_FLOAT writes the shortest text that reads back to the same float, so
-// a 0.7f comes out as 0.7 instead of 0.699999988079071 and a 1.005f survives
-static const yyjson_write_flag WRITE_FLAGS =
-    YYJSON_WRITE_PRETTY | YYJSON_WRITE_PRETTY_TWO_SPACES | YYJSON_WRITE_FP_TO_FLOAT;
+// Mark floats individually so a double duration keeps its full precision.
+static const yyjson_write_flag WRITE_FLAGS = YYJSON_WRITE_PRETTY | YYJSON_WRITE_PRETTY_TWO_SPACES;
 
 void request_init(AceRequest * r) {
     r->caption = "";
@@ -26,6 +27,7 @@ void request_init(AceRequest * r) {
     r->keyscale      = "";
     r->timesignature = "";
     r->duration      = -1.0f;
+    r->duration_mode = "";
 
     r->lm_seed          = -1;
     r->seed             = -1;
@@ -104,7 +106,7 @@ static void add_sampling(yyjson_mut_doc *   doc,
     yyjson_mut_val * node = yyjson_mut_obj(doc);
     bool             any  = false;
     if (!sparse || s.temperature != d.temperature) {
-        yyjson_mut_obj_add_real(doc, node, "temperature", s.temperature);
+        yyjson_mut_obj_add_float(doc, node, "temperature", s.temperature);
         any = true;
     }
     if (!sparse || s.top_k != d.top_k) {
@@ -112,11 +114,11 @@ static void add_sampling(yyjson_mut_doc *   doc,
         any = true;
     }
     if (!sparse || s.top_p != d.top_p) {
-        yyjson_mut_obj_add_real(doc, node, "top_p", s.top_p);
+        yyjson_mut_obj_add_float(doc, node, "top_p", s.top_p);
         any = true;
     }
     if (!sparse || s.penalty != d.penalty) {
-        yyjson_mut_obj_add_real(doc, node, "repetition_penalty", s.penalty);
+        yyjson_mut_obj_add_float(doc, node, "repetition_penalty", s.penalty);
         any = true;
     }
     if (!sparse || s.window != d.window) {
@@ -128,7 +130,65 @@ static void add_sampling(yyjson_mut_doc *   doc,
     }
 }
 
-static void request_parse_obj(yyjson_val * obj, AceRequest * r) {
+static bool request_fields_valid(yyjson_val * root, bool strict) {
+    std::vector<yyjson_val *> pending{ root };
+    while (!pending.empty()) {
+        yyjson_val * node = pending.back();
+        pending.pop_back();
+        size_t index, count;
+        yyjson_val * value;
+        if (yyjson_is_obj(node)) {
+            std::set<std::string> keys;
+            yyjson_val * key;
+            yyjson_obj_foreach(node, index, count, key, value) {
+                const char * name = yyjson_get_str(key);
+                if (strlen(name) != yyjson_get_len(key) && (strict || strcmp(name, "duration_mode") == 0)) {
+                    return false;
+                }
+                if (strict) {
+                    if (!keys.insert(name).second) {
+                        return false;
+                    }
+                    pending.push_back(value);
+                }
+            }
+        } else if (yyjson_is_arr(node)) {
+            yyjson_arr_foreach(node, index, count, value) {
+                pending.push_back(value);
+            }
+        } else if (yyjson_is_str(node) && strlen(yyjson_get_str(node)) != yyjson_get_len(node)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool request_parse_obj(yyjson_val * obj, AceRequest * r) {
+    yyjson_val * mode = yyjson_obj_get(obj, "duration_mode");
+    if (!request_fields_valid(obj, mode != nullptr)) {
+        fprintf(stderr, "[Request] ERROR: embedded NUL or duplicate request key\n");
+        return false;
+    }
+    if (mode) {
+        yyjson_val * seconds = yyjson_obj_get(obj, "duration");
+        get_str(obj, "duration_mode", &r->duration_mode);
+        if (seconds && !yyjson_is_num(seconds)) {
+            fprintf(stderr, "[Request] ERROR: duration must be a number\n");
+            return false;
+        }
+        if (seconds) {
+            r->duration = yyjson_get_num(seconds);
+        }
+        if (!duration_mode_valid(r->duration_mode, r->duration)) {
+            fprintf(stderr, "[Request] ERROR: duration_mode must be auto (omit duration or use -1), "
+                            "target or limit (duration 0.08 to 600)\n");
+            return false;
+        }
+    } else {
+        float seconds = (float) r->duration;
+        get_float(obj, "duration", &seconds);
+        r->duration = seconds;
+    }
     get_str(obj, "caption", &r->caption);
     get_str(obj, "lyrics", &r->lyrics);
     get_bool(obj, "abc", &r->abc);
@@ -137,7 +197,6 @@ static void request_parse_obj(yyjson_val * obj, AceRequest * r) {
     get_float(obj, "bpm", &r->bpm);
     get_str(obj, "keyscale", &r->keyscale);
     get_str(obj, "timesignature", &r->timesignature);
-    get_float(obj, "duration", &r->duration);
     get_seed(obj, "lm_seed", &r->lm_seed);
     get_seed(obj, "seed", &r->seed);
     get_str(obj, "sampler", &r->sampler);
@@ -155,11 +214,20 @@ static void request_parse_obj(yyjson_val * obj, AceRequest * r) {
     get_float(obj, "source_end", &r->source_end);
     get_str(obj, "output_format", &r->output_format);
     get_int(obj, "mp3_bitrate", &r->mp3_bitrate);
+    return true;
 }
 
 bool request_parse_json(AceRequest * r, const char * json) {
+    return request_parse_json(r, std::string(json));
+}
+
+bool request_parse_json(AceRequest * r, const std::string & json) {
     request_init(r);
-    yyjson_doc * doc = yyjson_read(json, strlen(json), 0);
+    if (json.find('\0') != std::string::npos) {
+        fprintf(stderr, "[Request] ERROR: raw NUL in JSON\n");
+        return false;
+    }
+    yyjson_doc * doc = yyjson_read(json.data(), json.size(), 0);
     if (!doc) {
         fprintf(stderr, "[Request] ERROR: malformed JSON\n");
         return false;
@@ -170,9 +238,9 @@ bool request_parse_json(AceRequest * r, const char * json) {
         yyjson_doc_free(doc);
         return false;
     }
-    request_parse_obj(root, r);
+    const bool ok = request_parse_obj(root, r);
     yyjson_doc_free(doc);
-    return true;
+    return ok;
 }
 
 bool request_parse(AceRequest * r, const char * path) {
@@ -188,8 +256,11 @@ bool request_parse(AceRequest * r, const char * path) {
         yyjson_doc_free(doc);
         return false;
     }
-    request_parse_obj(root, r);
+    const bool ok = request_parse_obj(root, r);
     yyjson_doc_free(doc);
+    if (!ok) {
+        return false;
+    }
     fprintf(stderr, "[Request] Parsed %s\n", path);
     return true;
 }
@@ -209,7 +280,7 @@ std::string request_to_json(const AceRequest * r, bool sparse) {
     };
     auto add_real = [&](const char * key, float value, float def) {
         if (!sparse || value != def) {
-            yyjson_mut_obj_add_real(doc, root, key, value);
+            yyjson_mut_obj_add_float(doc, root, key, value);
         }
     };
     auto add_int = [&](const char * key, int64_t value, int64_t def) {
@@ -231,7 +302,14 @@ std::string request_to_json(const AceRequest * r, bool sparse) {
     add_real("bpm", r->bpm, d.bpm);
     add_str("keyscale", r->keyscale, d.keyscale);
     add_str("timesignature", r->timesignature, d.timesignature);
-    add_real("duration", r->duration, d.duration);
+    if (r->duration_mode.empty()) {
+        add_real("duration", (float) r->duration, (float) d.duration);
+    } else {
+        if (!sparse || r->duration != d.duration) {
+            yyjson_mut_obj_add_real(doc, root, "duration", r->duration);
+        }
+        add_str("duration_mode", r->duration_mode, d.duration_mode);
+    }
     add_int("lm_seed", r->lm_seed, d.lm_seed);
     add_int("seed", r->seed, d.seed);
     add_str("sampler", r->sampler, d.sampler);
