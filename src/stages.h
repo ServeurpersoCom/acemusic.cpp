@@ -11,6 +11,7 @@
 // each step, with the codes written so far.
 #pragma once
 
+#include "duration.h"
 #include "generate.h"
 #include "prompt.h"
 
@@ -40,6 +41,7 @@ struct LMJob {
     LMSampling       sampling[3];   // indexed by LMStage
     // Music codes every song opens with, the music stage writing on from them
     std::vector<int> codes;
+    bool             duration_target = false;
 };
 
 struct LMSong {
@@ -157,7 +159,7 @@ static bool lm_run_stages(LM *                  lm,
                           std::vector<LMSong> * songs,
                           const LMStagesWatch & watch = {}) {
     std::string user;
-    double      longest = job.duration > 0 ? job.duration : job.max_duration;
+    double      longest = duration_ceiling(job.duration, job.max_duration, job.duration_target);
     if (!lm_user_prompt(job.caption, job.lyrics, &user)) {
         fprintf(stderr, "[LM] FATAL: the caption is empty\n");
         return false;

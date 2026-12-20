@@ -250,6 +250,7 @@ Every field is optional but the caption. Unset fields take the defaults
 | `bpm` | `-1` | Tempo the plan has to follow, -1 lets the model choose |
 | `keyscale`, `timesignature` | `""` | Key and metre the plan has to follow, empty lets the model choose |
 | `duration` | `-1` | Length in seconds, 600 at most, -1 lets the plan choose |
+| `duration_mode` | omitted | `auto`, `target` or `limit`; without a mode a positive duration is both the target and the ceiling |
 | `lm_seed`, `seed` | `-1` | Token draw seed and flow noise seed, -1 is random |
 | `lm_batch_size` | `1` | Songs drawn from the prompt, seeds `lm_seed + i` |
 | `synth_batch_size` | `1` | Renderings of each song, seeds `seed + j` |
@@ -263,6 +264,20 @@ Every field is optional but the caption. Unset fields take the defaults
 | `source_start`, `source_end` | `0`, `-1` | Continuation: the section of the source in seconds that opens the song, rounded down to even frames, -1 its end |
 | `output_format` | `mp3` | `mp3`, `wav16`, `wav24`, `wav32` |
 | `mp3_bitrate` | `128` | MP3 bitrate in kbps |
+
+Examples of duration fields:
+
+- `{"duration_mode":"auto"}`: omit `duration` or send `-1`. The plan chooses
+  the length, up to 600 seconds, just as when both fields are omitted.
+- `{"duration_mode":"target","duration":120}`: ask for 120 seconds and
+  allow up to 132 for the ending. The ceiling is the target plus 10%
+  (at least 4 and at most 20 extra seconds), capped at 600 seconds.
+- `{"duration_mode":"limit","duration":120}`: let the plan choose, with
+  a hard ceiling of 120 seconds.
+
+Both `target` and `limit` require a number from 0.08 to 600 seconds.
+The model can stop early at EOS. Neither the duration budget nor the
+context limit guarantees a complete song.
 
 ## Server options
 

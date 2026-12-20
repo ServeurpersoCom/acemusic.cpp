@@ -504,7 +504,7 @@ static void handle_props(const httplib::Request &, httplib::Response & res) {
 // Validates what the pipeline would refuse: a bad request gets its 400
 // before reaching the worker.
 static bool validate(const std::string & json, httplib::Response & res, AceRequest * r) {
-    if (!request_parse_json(r, json.c_str())) {
+    if (!request_parse_json(r, json)) {
         res.status = 400;
         res.set_content(json_string("error", "invalid JSON"), "application/json");
         return false;
@@ -1031,7 +1031,7 @@ int main(int argc, char ** argv) {
         bool      is_mp3  = false;
         WavFormat wav_fmt = WAV_S16;
         if (req.form.has_file("request") &&
-            !request_parse_json(&request, req.form.get_file("request").content.c_str())) {
+            !request_parse_json(&request, req.form.get_file("request").content)) {
             res.status = 400;
             res.set_content(json_string("error", "invalid JSON in the request part"), "application/json");
             return;

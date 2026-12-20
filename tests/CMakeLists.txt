@@ -31,6 +31,11 @@ add_executable(test-prompt test-prompt.cpp)
 target_link_libraries(test-prompt PRIVATE yyjson)
 link_ggml_backends(test-prompt)
 
+# test-duration: request JSON and music budgets, pure CPU.
+add_executable(test-duration test-duration.cpp ../src/request.cpp)
+target_link_libraries(test-duration PRIVATE yyjson)
+link_ggml_backends(test-duration)
+
 # test-stages: language model stage chaining parity harness against the torch reference.
 add_executable(test-stages test-stages.cpp)
 target_link_libraries(test-stages PRIVATE yyjson)

@@ -319,6 +319,11 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
                 r.lm_batch_size, r.synth_batch_size, p->params.max_batch);
         return false;
     }
+    if (!r.duration_mode.empty() && !duration_mode_valid(r.duration_mode, r.duration)) {
+        fprintf(stderr, "[Pipeline] FATAL: duration_mode must be auto (omit duration or use -1), "
+                        "target or limit (duration 0.08 to 600)\n");
+        return false;
+    }
     if ((r.duration >= 0 && r.duration < PIPELINE_DURATION_MIN) ||
         (r.bpm >= 0 && (r.bpm < PIPELINE_BPM_MIN || r.bpm > PIPELINE_BPM_MAX))) {
         fprintf(stderr, "[Pipeline] FATAL: duration must be at least %.2f s and bpm %.2f to %.0f\n",
@@ -341,6 +346,8 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
 // metre and its tempo where the request does not. False on a caption and lyrics too long
 // together or a score without a complete bar.
 static bool pipeline_job(const AceRequest & r, LMJob * job) {
+    const double seconds = r.duration_mode.empty() ? atof(text_float((float) r.duration).c_str()) : r.duration;
+    const DurationPolicy duration = duration_policy(r.duration_mode, seconds, LM_DURATION_MAX, !r.music_tokens.empty());
     *job                          = {};
     job->caption                  = text_strip(r.caption);
     job->lyrics                   = text_strip(r.lyrics);
@@ -350,9 +357,9 @@ static bool pipeline_job(const AceRequest & r, LMJob * job) {
     job->bpm                      = r.bpm < 0 ? "" : text_float(r.bpm);
     job->keyscale                 = text_strip(r.keyscale);
     job->timesignature            = text_strip(r.timesignature);
-    job->duration                 = r.duration < 0 ? 0 : atof(text_float(r.duration).c_str());
-    job->duration                 = job->duration > LM_DURATION_MAX ? LM_DURATION_MAX : job->duration;
-    job->max_duration             = LM_DURATION_MAX;
+    job->duration                 = duration.plan;
+    job->max_duration             = duration.maximum;
+    job->duration_target          = duration.target;
     job->seed                     = r.lm_seed;
     job->sampling[LM_STAGE_PLAN]  = r.plan_sampling;
     job->sampling[LM_STAGE_ABC]   = r.abc_sampling;
@@ -594,7 +601,7 @@ static bool pipeline_songs(AcePipeline *         p,
         given.keyscale      = job.keyscale;
         given.timesignature = job.timesignature;
         std::string forced;
-        if (!job.plan.empty() && lm_plan_force(job.plan, given, &forced)) {
+        if (r.duration_mode.empty() && !job.plan.empty() && lm_plan_force(job.plan, given, &forced)) {
             LM * lm = require_lm(p);
             if (!lm) {
                 return false;
