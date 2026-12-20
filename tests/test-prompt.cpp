@@ -94,6 +94,14 @@ int main(int argc, char ** argv) {
             if (lm_plan_force(field(c, "plan"), given, &out)) {
                 result = text(doc, out);
             }
+        } else if (op == "follow") {
+            LMPlan given;
+            for (const LMPlanField & f : LM_PLAN_FIELDS) {
+                given.*f.value = field(yyjson_obj_get(c, "given"), f.key);
+            }
+            if (lm_plan_follow_score(field(c, "plan"), field(c, "score"), given, &out)) {
+                result = text(doc, out);
+            }
         } else if (op == "set_duration") {
             if (lm_plan_set_duration(field(c, "plan"), yyjson_get_num(yyjson_obj_get(c, "seconds")), &out)) {
                 result = text(doc, out);

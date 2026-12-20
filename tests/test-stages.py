@@ -39,6 +39,7 @@ SCORE = 'X:1\nM:3/4\nL:1/8\nQ:1/4=96\nK:Am\n"Am"A2 c2 e2 | "F"f2 a2 c\'2 | "G"g6
 CASES = [
     ("plan", {}),
     ("music", {"music": True, "duration": 2}),
+    ("score", {"music": True, "abc": True, "duration": 2}),
     ("cover", {"music": True, "abc": True, "duration": 2, "score": SCORE, "bpm": 96, "keyscale": "A minor",
                "timesignature": "3"}),
 ]

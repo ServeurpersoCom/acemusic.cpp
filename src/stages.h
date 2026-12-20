@@ -267,7 +267,29 @@ static bool lm_run_stages(LM *                  lm,
                 if (!abc && !job.music) {
                     song.error = "The score has no playable bar";
                 }
-                song.score  = score;
+                song.score = score;
+                // the plan the model wrote follows the tempo, key and metre of its score
+                if (abc && job.plan.empty()) {
+                    std::string followed;
+                    LMPlan      before = song.fields;
+                    if (!lm_plan_follow_score(song.plan, score, given, &followed) ||
+                        !lm_plan_parse(followed, &song.fields)) {
+                        song.error = "The plan cannot follow the tempo, key and metre of its score";
+                    } else if (followed != song.plan) {
+                        std::string changes;
+                        for (const LMPlanField & field : LM_PLAN_FIELDS) {
+                            if (before.*field.value != song.fields.*field.value) {
+                                changes += std::string(changes.empty() ? "" : ", ") + field.key + " " +
+                                           before.*field.value + " -> " + song.fields.*field.value;
+                            }
+                        }
+                        fprintf(stderr, "[LM] Plan song %d: follows its score, %s\n", q.song, changes.c_str());
+                        song.plan                    = followed;
+                        song.condition.bpm           = song.fields.bpm;
+                        song.condition.keyscale      = song.fields.keyscale;
+                        song.condition.timesignature = song.fields.timesignature;
+                    }
+                }
                 state.stage = LM_STAGE_MUSIC;
                 written     = song.plan + (abc ? LM_ABC_START + score + LM_ABC_END : "") + LM_MUSIC_START;
             } else {

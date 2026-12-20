@@ -499,16 +499,16 @@ static int lm_music_budget(double seconds) {
     return (int) floor(seconds * LM_CODE_RATE);
 }
 
-// Rewrite the duration of a closed plan and nothing else, or add the field when the plan
-// has none. False on a length out of range or a plan that holds several durations.
-static bool lm_plan_set_duration(const std::string & plan, double seconds, std::string * out) {
-    if (!std::isfinite(seconds) || seconds <= 0 || seconds > LM_DURATION_MAX || lm_music_budget(seconds) < 2) {
-        return false;
-    }
+// The plan with the one field key written as value, added before the end of the plan when
+// it has none. False when the plan writes the field twice.
+static bool lm_plan_set_field(const std::string & plan,
+                              const std::string & key,
+                              const std::string & value,
+                              std::string *       out) {
     const LMPlanLine *      written = NULL;
     std::vector<LMPlanLine> lines   = lm_plan_lines(plan);
     for (const LMPlanLine & line : lines) {
-        if (line.key == "duration") {
+        if (line.key == key) {
             if (written) {
                 return false;
             }
@@ -521,14 +521,23 @@ static bool lm_plan_set_duration(const std::string & plan, double seconds, std::
         while (!head.empty() && text_is_space((unsigned char) head.back())) {
             head.pop_back();
         }
-        *out = head + "\nduration: " + text_number(seconds) + "\n" + plan.substr(end);
+        *out = head + "\n" + key + ": " + value + "\n" + plan.substr(end);
         return true;
     }
     // the scalar alone, a comment after it stays
     std::string scalar = text_strip(written->value.substr(0, written->value.find(" #")));
-    size_t      value  = plan.find(scalar, written->start + strlen("duration:"));
-    *out               = plan.substr(0, value) + text_number(seconds) + plan.substr(value + scalar.size());
+    size_t      at     = plan.find(scalar, written->start + key.size() + 1);
+    *out               = plan.substr(0, at) + (scalar.empty() ? " " : "") + value + plan.substr(at + scalar.size());
     return true;
+}
+
+// Rewrite the duration of a closed plan and nothing else, or add the field when the plan
+// has none. False on a length out of range or a plan that holds several durations.
+static bool lm_plan_set_duration(const std::string & plan, double seconds, std::string * out) {
+    if (!std::isfinite(seconds) || seconds <= 0 || seconds > LM_DURATION_MAX || lm_music_budget(seconds) < 2) {
+        return false;
+    }
+    return lm_plan_set_field(plan, "duration", text_number(seconds), out);
 }
 
 // Score
@@ -665,6 +674,33 @@ static void lm_score_metas(const std::string & score,
             *bpm = buf;
         }
     }
+}
+
+// The plan with the tempo, key and metre its score states, where the request gave none.
+// False when the plan cannot be read or rewritten.
+static bool lm_plan_follow_score(const std::string & plan,
+                                 const std::string & score,
+                                 const LMPlan &      given,
+                                 std::string *       out) {
+    LMPlan written, stated;
+    if (!lm_plan_parse(plan, &written)) {
+        return false;
+    }
+    lm_score_metas(score, &stated.bpm, &stated.keyscale, &stated.timesignature);
+    std::string followed = plan;
+    // in the order the score is read: key, metre, tempo
+    for (const char * key : { "keyscale", "timesignature", "bpm" }) {
+        const LMPlanField & field = LM_PLAN_FIELDS[lm_plan_field_index(key)];
+        const std::string & value = stated.*field.value;
+        if (value.empty() || !(given.*field.value).empty() || written.*field.value == value) {
+            continue;
+        }
+        if (!lm_plan_set_field(followed, field.key, value, &followed)) {
+            return false;
+        }
+    }
+    *out = followed;
+    return true;
 }
 
 // Conditions of the DiT

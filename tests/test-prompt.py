@@ -152,6 +152,16 @@ def cases():
         (PLAN.replace("duration: 184", "duration: 184\nduration: 200"), 60),
     ]:
         out.append({"op": "set_duration", "plan": text, "seconds": seconds})
+    for text, score, given in [
+        (PLAN, "X:1\nM:2/4\nQ:1/4=86\nL:1/8\nK:Bb\nCDEF|\n", {}),
+        (PLAN, "X:1\nM:2/4\nQ:1/4=86\nL:1/8\nK:Bb\nCDEF|\n", {"bpm": "120"}),
+        (PLAN, SCORE, {}),
+        (PLAN, "X:1\nM:6/8\nQ:3/8=60\nL:1/8\nK:F#m\nCDE|\n", {"keyscale": "C major"}),
+        (PLAN, "X:1\nM:3/4\nL:1/8\nK:Dmix\nCDE|\n", {}),
+        (plan(bpm=None, keyscale=None, timesignature=None), "X:1\nM:3/4\nQ:1/4=72\nL:1/8\nK:Ebm\nCDE|\n", {}),
+        (plan(bpm="120  # fast"), "X:1\nM:4/4\nQ:1/4=90\nL:1/8\nK:C\nCDE|\n", {}),
+    ]:
+        out.append({"op": "follow", "plan": text, "score": score, "given": given})
     for text in [
         SCORE,
         SCORE + "\n</abc>",
@@ -227,6 +237,8 @@ def main():
             return {key: str(value) for key, value in meta.items() if not (key == "language" and value is False)}
         if op == "force":
             return stages.given_plan_prefix(c["plan"], c["given"])
+        if op == "follow":
+            return stages.plan_following_score(c["plan"], c["score"], c["given"]) or c["plan"]
         if op == "set_duration":
             return contract.replace_cot_duration(c["plan"], c["seconds"], units_per_second=1)
         if op == "score":
