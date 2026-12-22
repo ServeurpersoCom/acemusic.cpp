@@ -245,6 +245,7 @@ Every field is optional but the caption. Unset fields take the defaults
 | `caption` | | Description of the song |
 | `lyrics` | `""` | Lyrics with `[section]` tags, empty for an instrumental |
 | `abc` | `false` | Have the model write an ABC score before the music |
+| `music` | `true` | Write the music, `false` stops after the plan and the score, without audio |
 | `use_cot_caption` | `true` | The plan describes the song in the words of the model, `false` keeps the caption there as given |
 | `plan` | `""` | A plan given instead of the one the model would write |
 | `score` | `""` | An ABC score given instead: a cover |

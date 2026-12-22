@@ -15,6 +15,8 @@ export interface AceRequest {
 	lyrics?: string;
 	use_cot_caption?: boolean;
 	abc?: boolean;
+	// false stops after the plan and the score, set by a plan preview
+	music?: boolean;
 	// the fields of the plan, without the tags the model writes around them
 	plan?: string;
 	score?: string;

@@ -22,6 +22,9 @@ struct AceRequest {
     // have the model write an ABC score between its plan and the music
     bool abc;  // false
 
+    // write the music. false stops after the plan and the score, without audio.
+    bool music;  // true
+
     // what the model would write, given instead. A plan (its YAML fields,
     // without the tags the model writes around them) replaces the plan stage,
     // a score replaces the score stage (a cover), and both come back in the

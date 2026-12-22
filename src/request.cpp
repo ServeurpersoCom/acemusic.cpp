@@ -20,6 +20,7 @@ void request_init(AceRequest * r) {
     r->lyrics          = "";
     r->use_cot_caption = true;
     r->abc             = false;
+    r->music           = true;
     r->plan            = "";
     r->score           = "";
 
@@ -136,6 +137,7 @@ static void request_parse_obj(yyjson_val * obj, AceRequest * r) {
     get_str(obj, "lyrics", &r->lyrics);
     get_bool(obj, "use_cot_caption", &r->use_cot_caption);
     get_bool(obj, "abc", &r->abc);
+    get_bool(obj, "music", &r->music);
     get_str(obj, "plan", &r->plan);
     get_str(obj, "score", &r->score);
     get_float(obj, "bpm", &r->bpm);
@@ -233,6 +235,7 @@ std::string request_to_json(const AceRequest * r, bool sparse) {
     add_str("lyrics", r->lyrics, d.lyrics);
     add_bool("use_cot_caption", r->use_cot_caption, d.use_cot_caption);
     add_bool("abc", r->abc, d.abc);
+    add_bool("music", r->music, d.music);
     add_str("plan", r->plan, d.plan);
     add_str("score", r->score, d.score);
     add_real("bpm", r->bpm, d.bpm);

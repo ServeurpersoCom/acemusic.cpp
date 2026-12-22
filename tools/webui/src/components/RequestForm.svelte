@@ -48,6 +48,16 @@
 	// shared tail of both the onMount resume and the generate path.
 	async function landJob(job: PendingJob) {
 		const request = job.request;
+		// a preview has no audio and no card: its plan lands in the form
+		if (request.music === false) {
+			try {
+				await pollJob(job.id);
+				app.request.plan = (await jobResultTracks(job.id))[0].request.plan || '';
+			} finally {
+				clearJob();
+			}
+			return;
+		}
 		const n = (num(request.lm_batch_size) ?? 1) * (num(request.synth_batch_size) ?? 1);
 		// A track gets its card when its audio starts, and the card follows
 		// the audio as it grows. Unsaved cards are those of the job.
@@ -331,6 +341,40 @@
 		app.name = ex.title;
 	}
 
+	// Submit a request and land its result, the job kept across a page reload
+	async function run(req: AceRequest, srcLatents?: Blob) {
+		const format = app.format;
+		const job: PendingJob = {
+			id: await synthSubmit(req, format, srcLatents),
+			name: app.name || 'Untitled',
+			created: Date.now(),
+			format,
+			request: req
+		};
+		saveJob(job);
+		await landJob(job);
+	}
+
+	// Preview plan: the model writes a new plan and stops there. A score of the
+	// form stays in the request, its tempo, key and metre stand in the plan.
+	async function previewPlan() {
+		busy = true;
+		try {
+			await run({
+				...buildRequest(),
+				plan: undefined,
+				abc: false,
+				music: false,
+				music_tokens: undefined,
+				lm_batch_size: undefined
+			});
+		} catch (e: unknown) {
+			toast(e instanceof Error ? e.message : String(e));
+		} finally {
+			busy = false;
+		}
+	}
+
 	// Generate: submit the request, poll until done, land the song card.
 	// The webui resolves the seeds so the stored request reproduces the song.
 	async function generate() {
@@ -365,17 +409,7 @@
 				req.streaming = undefined;
 			}
 
-			const format = app.format;
-			const jobId = await synthSubmit(req, format, src?.latents);
-			const job: PendingJob = {
-				id: jobId,
-				name: app.name || 'Untitled',
-				created: Date.now(),
-				format,
-				request: req
-			};
-			saveJob(job);
-			await landJob(job);
+			await run(req, src?.latents);
 		} catch (e: unknown) {
 			toast(e instanceof Error ? e.message : String(e));
 		} finally {
@@ -483,6 +517,13 @@
 		placeholder={'Left empty the model writes one.\nbpm: 120\ncaption: ...\nduration: 180\nkeyscale: C major\nlanguage: en\ntimesignature: 4'}
 		bind:value={app.request.plan}
 	></textarea>
+	<button
+		type="button"
+		disabled={busy}
+		onclick={previewPlan}
+		title="Have the model write a new plan, without music. Edit it, then Generate."
+		>Preview plan</button
+	>
 
 	<div class="section-title section-header">
 		Score

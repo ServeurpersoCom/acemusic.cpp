@@ -360,7 +360,7 @@ static bool pipeline_job(const AceRequest & r, LMJob * job) {
     job->lyrics                   = text_strip(r.lyrics);
     job->lock_caption             = !r.use_cot_caption;
     job->abc                      = r.abc;
-    job->music                    = true;
+    job->music                    = r.music;
     job->plan                     = r.plan.empty() ? "" : lm_plan_wrap(r.plan);
     job->bpm                      = r.bpm < 0 ? "" : text_float(r.bpm);
     job->keyscale                 = text_strip(r.keyscale);
@@ -663,7 +663,8 @@ static bool pipeline_songs(AcePipeline *         p,
 // Generate API: one request to its tracks, song-major. Returns false on error
 // or cancellation; a song that fails alone is dropped with a log line. A
 // continuation reads the latent of its source, a song with no code past the
-// section of the source fails.
+// section of the source fails. Without music a track holds its plan and its
+// score alone.
 //
 // Under a store that keeps every model resident, a request that streams
 // renders each window on a thread of its own while the language model writes
@@ -697,7 +698,7 @@ static bool pipeline_generate(AcePipeline *          p,
         cut -= first;
     }
     const bool     resident = store_policy(p->store) == EVICT_NEVER;
-    const bool     live     = r.streaming && r.music_tokens.empty() && resident;
+    const bool     live     = r.music && r.streaming && r.music_tokens.empty() && resident;
     PipelineRender render   = {};
     render.params           = { (uint64_t) r.seed, steps, sampler, r.redo };
     render.whole            = !r.streaming;
@@ -712,6 +713,20 @@ static bool pipeline_generate(AcePipeline *          p,
     std::vector<LMSong> songs;
     if (!live && !pipeline_songs(p, r, job, { pipeline_cancelled, nullptr, &render }, &songs)) {
         return false;
+    }
+    if (!r.music) {
+        out->clear();
+        for (int i = 0; i < r.lm_batch_size; i++) {
+            const LMSong & song = songs[(size_t) i];
+            if (song.error.empty()) {
+                AceSong track = {};
+                track.track   = i * r.synth_batch_size;
+                track.plan    = lm_plan_body(song.plan);
+                track.score   = song.score;
+                out->push_back(std::move(track));
+            }
+        }
+        return !out->empty();
     }
     DiT *          dit = require_dit(p);
     AudioDecoder * dec = dit && resident ? require_decoder(p) : nullptr;

@@ -231,8 +231,8 @@ int main(int argc, char ** argv) {
             return 1;
         }
 
-        if (!audio_write(path.c_str(), song.audio.data(), song.T_audio, AUDIO_DECODER_SAMPLE_RATE, is_mp3, wav_fmt,
-                         r.mp3_bitrate)) {
+        if (r.music && !audio_write(path.c_str(), song.audio.data(), song.T_audio, AUDIO_DECODER_SAMPLE_RATE, is_mp3,
+                                    wav_fmt, r.mp3_bitrate)) {
             return 1;
         }
 
@@ -243,6 +243,9 @@ int main(int argc, char ** argv) {
             return 1;
         }
 
+        if (!r.music) {
+            continue;
+        }
         fprintf(stderr, "[Synth] Done: %.1f s of audio, seeds %lld and %lld -> %s\n",
                 (float) song.T_audio / (float) AUDIO_DECODER_SAMPLE_RATE, (long long) replay.lm_seed,
                 (long long) replay.seed, path.c_str());
