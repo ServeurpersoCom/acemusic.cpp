@@ -440,7 +440,19 @@
 	<div class="section-title">Name</div>
 	<input type="text" bind:value={app.name} placeholder="Untitled" />
 
-	<div class="section-title">Caption</div>
+	<div class="section-title section-header">
+		Caption
+		<label
+			class="header-toggle"
+			title="Lock caption: the plan keeps your text in place of the description the model writes"
+		>
+			<input
+				type="checkbox"
+				checked={app.request.use_cot_caption === false}
+				onchange={(e) => (app.request.use_cot_caption = !e.currentTarget.checked)}
+			/> Lock
+		</label>
+	</div>
 	<textarea
 		rows="8"
 		placeholder="An upbeat synth pop song with a driving bass line and bright female vocals..."
@@ -553,6 +565,14 @@
 				placeholder={ph(d?.timesignature)}
 				bind:value={app.request.timesignature}
 				title="Beats per bar the plan has to follow, like 4. Left empty the model chooses it."
+			/></label
+		>
+		<label
+			>Language <input
+				type="text"
+				placeholder={ph(d?.language)}
+				bind:value={app.request.language}
+				title="Language of the vocals the plan has to follow, a code like en. Left empty the model chooses it."
 			/></label
 		>
 		<label
@@ -983,6 +1003,19 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+	}
+	.header-toggle {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 0.25rem;
+		font-size: 0.8rem;
+		font-weight: 400;
+		color: var(--fg-dim);
+		cursor: pointer;
+	}
+	.header-toggle input[type='checkbox'] {
+		cursor: pointer;
 	}
 	.has-clear {
 		position: relative;

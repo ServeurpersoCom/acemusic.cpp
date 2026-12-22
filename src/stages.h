@@ -26,14 +26,15 @@ static const int64_t LM_MUSIC_SEED_OFFSET = 1;        // from the seed of a song
 
 struct LMJob {
     std::string      caption, lyrics;
-    bool             abc;    // write a score
-    bool             music;  // write the music codes
+    bool             lock_caption;  // the plan describes the song with the caption
+    bool             abc;           // write a score
+    bool             music;         // write the music codes
     // A plan that stands where the model would write its own, <think> to </think>, empty: none
     std::string      plan;
     // A score that stands where the model would write its own, empty: none
     std::string      score;
     // Plan values the model has to write, empty: its own
-    std::string      bpm, keyscale, timesignature;
+    std::string      bpm, keyscale, timesignature, language;
     double           duration;      // seconds, 0: the length the plan chooses
     double           max_duration;  // seconds, the longest song
     int64_t          seed;          // song i draws from seed + i
@@ -122,6 +123,10 @@ static bool lm_close_plan(const LMJob &       job,
     if (lm_plan_force(song->plan, given, forced)) {
         return true;
     }
+    if (job.lock_caption &&
+        !lm_plan_set_field(song->plan, "caption", lm_plan_text("caption", job.caption), &song->plan)) {
+        return false;
+    }
     if (!lm_plan_parse(song->plan, &song->fields) || !lm_plan_duration(song->fields, &written)) {
         return false;
     }
@@ -172,6 +177,7 @@ static bool lm_run_stages(LM *                  lm,
     given.bpm           = job.bpm;
     given.keyscale      = job.keyscale;
     given.timesignature = job.timesignature;
+    given.language      = job.language;
     if (job.duration > 0) {
         given.duration = text_number(job.duration < job.max_duration ? job.duration : job.max_duration);
     }

@@ -15,6 +15,10 @@ struct AceRequest {
     std::string caption;  // ""
     std::string lyrics;   // ""
 
+    // whether the plan describes the song in the words of the model. false
+    // puts the caption there as given.
+    bool use_cot_caption;  // true
+
     // have the model write an ABC score between its plan and the music
     bool abc;  // false
 
@@ -30,6 +34,7 @@ struct AceRequest {
     float       bpm;            // -1
     std::string keyscale;       // ""
     std::string timesignature;  // ""
+    std::string language;       // "", of the vocals, a code like "en"
 
     // target length in seconds, the budget the music stage stops at. -1
     // lets the plan choose it, a length above 600 counts as 600.

@@ -38,6 +38,8 @@ static const int          LM_CONTEXT           = 24576;        // tokens of the 
 static const int          LM_MUSIC_CODES       = 32768;        // values a music code takes
 static const int          LM_CODE_RATE         = 25;           // music codes per second
 static const int          LM_USER_PROMPT_MAX   = 4096;         // code points of the caption and lyrics block
+static const int          LM_PLAN_CAPTION_MAX  = 2048;         // code points of a caption given to the plan
+static const size_t       LM_PLAN_WIDTH        = 80;           // columns of a plan
 static const double       LM_DURATION_MAX      = 600;          // seconds
 static const double       LM_DURATION_AUTO_MIN = 30;           // floor of a length the model chose
 static const int          DIT_PROMPT_LIMIT     = 512;          // tokens of the caption condition
@@ -104,6 +106,21 @@ static std::string text_trim(const std::string & s, bool (*drop)(uint32_t)) {
 // str.strip()
 static std::string text_strip(const std::string & s) {
     return text_trim(s, text_is_space);
+}
+
+// " ".join(str.split())
+static std::string text_words(const std::string & s) {
+    std::string words;
+    for (size_t i = 0; i < s.size();) {
+        int n;
+        if (!text_is_space((uint32_t) utf8_codepoint(s.c_str() + i, &n))) {
+            words.append(s, i, (size_t) n);
+        } else if (!words.empty() && words.back() != ' ') {
+            words += ' ';
+        }
+        i += (size_t) n;
+    }
+    return text_strip(words);
 }
 
 // A line without the space and the marks around it
@@ -345,6 +362,29 @@ static bool lm_plan_scalar(const std::string & raw, std::string * text, LMScalar
     return true;
 }
 
+// A text as the value of a field, the way the model writes it: between quotes when the bare
+// words would not read back as the text, folded at the first space past LM_PLAN_WIDTH
+static std::string lm_plan_text(const std::string & key, const std::string & text) {
+    std::string words = text_words(text), read;
+    LMScalar    kind;
+    const bool  bare   = lm_plan_scalar(words, &read, &kind) && kind == LM_SCALAR_TEXT && read == words;
+    std::string quote  = bare ? "" : "'";
+    std::string out    = quote;
+    size_t      column = key.size() + 2 + quote.size();
+    for (char c : words) {
+        if (c == ' ' && column > LM_PLAN_WIDTH) {
+            out += "\n  ";
+            column = 2;
+            continue;
+        }
+        const bool doubled = !bare && c == '\'';
+        out += doubled ? "''" : std::string(1, c);
+        // code points, not bytes
+        column += doubled ? 2 : ((unsigned char) c & 0xC0) != 0x80;
+    }
+    return out + quote;
+}
+
 // Read the fields of a plan. False when the plan is not the YAML mapping of the protocol.
 static bool lm_plan_parse(const std::string & plan, LMPlan * out) {
     std::string body = text_strip(text_replace(text_replace(plan, LM_THINK_START, ""), LM_THINK_END, ""));
@@ -524,10 +564,16 @@ static bool lm_plan_set_field(const std::string & plan,
         *out = head + "\n" + key + ": " + value + "\n" + plan.substr(end);
         return true;
     }
-    // the scalar alone, a comment after it stays
+    // the scalar with the lines it folds over, on a single line a comment after it stays
     std::string scalar = text_strip(written->value.substr(0, written->value.find(" #")));
     size_t      at     = plan.find(scalar, written->start + key.size() + 1);
-    *out               = plan.substr(0, at) + (scalar.empty() ? " " : "") + value + plan.substr(at + scalar.size());
+    size_t      line   = plan.find('\n', at);
+    size_t      stop   = line;
+    while (stop != std::string::npos && (plan[stop + 1] == ' ' || plan[stop + 1] == '\n')) {
+        stop = plan.find('\n', stop + 1);
+    }
+    stop = stop == line ? at + scalar.size() : stop;
+    *out = plan.substr(0, at) + (scalar.empty() ? " " : "") + value + plan.substr(stop);
     return true;
 }
 

@@ -16,15 +16,17 @@ static const yyjson_write_flag WRITE_FLAGS =
     YYJSON_WRITE_PRETTY | YYJSON_WRITE_PRETTY_TWO_SPACES | YYJSON_WRITE_FP_TO_FLOAT;
 
 void request_init(AceRequest * r) {
-    r->caption = "";
-    r->lyrics  = "";
-    r->abc     = false;
-    r->plan    = "";
-    r->score   = "";
+    r->caption         = "";
+    r->lyrics          = "";
+    r->use_cot_caption = true;
+    r->abc             = false;
+    r->plan            = "";
+    r->score           = "";
 
     r->bpm           = -1.0f;
     r->keyscale      = "";
     r->timesignature = "";
+    r->language      = "";
     r->duration      = -1.0f;
     r->max_duration  = -1.0f;
 
@@ -132,12 +134,14 @@ static void add_sampling(yyjson_mut_doc *   doc,
 static void request_parse_obj(yyjson_val * obj, AceRequest * r) {
     get_str(obj, "caption", &r->caption);
     get_str(obj, "lyrics", &r->lyrics);
+    get_bool(obj, "use_cot_caption", &r->use_cot_caption);
     get_bool(obj, "abc", &r->abc);
     get_str(obj, "plan", &r->plan);
     get_str(obj, "score", &r->score);
     get_float(obj, "bpm", &r->bpm);
     get_str(obj, "keyscale", &r->keyscale);
     get_str(obj, "timesignature", &r->timesignature);
+    get_str(obj, "language", &r->language);
     get_float(obj, "duration", &r->duration);
     get_float(obj, "max_duration", &r->max_duration);
     get_seed(obj, "lm_seed", &r->lm_seed);
@@ -227,12 +231,14 @@ std::string request_to_json(const AceRequest * r, bool sparse) {
 
     add_str("caption", r->caption, d.caption);
     add_str("lyrics", r->lyrics, d.lyrics);
+    add_bool("use_cot_caption", r->use_cot_caption, d.use_cot_caption);
     add_bool("abc", r->abc, d.abc);
     add_str("plan", r->plan, d.plan);
     add_str("score", r->score, d.score);
     add_real("bpm", r->bpm, d.bpm);
     add_str("keyscale", r->keyscale, d.keyscale);
     add_str("timesignature", r->timesignature, d.timesignature);
+    add_str("language", r->language, d.language);
     add_real("duration", r->duration, d.duration);
     add_real("max_duration", r->max_duration, d.max_duration);
     add_int("lm_seed", r->lm_seed, d.lm_seed);

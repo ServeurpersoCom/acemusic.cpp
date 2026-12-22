@@ -326,6 +326,19 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
                 PIPELINE_DURATION_MIN, PIPELINE_BPM_MIN, PIPELINE_BPM_MAX);
         return false;
     }
+    if (!r.language.empty() && (r.language.size() < 2 || r.language.size() > 3 ||
+                                r.language.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos)) {
+        fprintf(stderr, "[Pipeline] FATAL: language must be a code like en, got %s\n", r.language.c_str());
+        return false;
+    }
+    if (!r.use_cot_caption &&
+        (text_head(r.caption, LM_PLAN_CAPTION_MAX) != r.caption ||
+         r.caption.find(LM_THINK_START) != std::string::npos || r.caption.find(LM_THINK_END) != std::string::npos ||
+         r.caption.find("<|") != std::string::npos)) {
+        fprintf(stderr, "[Pipeline] FATAL: a caption the plan keeps must fit %d characters and hold no model marker\n",
+                LM_PLAN_CAPTION_MAX);
+        return false;
+    }
     if (!r.source_tokens.empty() && (!r.music_tokens.empty() || !r.streaming)) {
         fprintf(stderr,
                 "[Pipeline] FATAL: a continuation (source_tokens) renders in windows (streaming) and has no "
@@ -345,12 +358,14 @@ static bool pipeline_job(const AceRequest & r, LMJob * job) {
     *job                          = {};
     job->caption                  = text_strip(r.caption);
     job->lyrics                   = text_strip(r.lyrics);
+    job->lock_caption             = !r.use_cot_caption;
     job->abc                      = r.abc;
     job->music                    = true;
     job->plan                     = r.plan.empty() ? "" : lm_plan_wrap(r.plan);
     job->bpm                      = r.bpm < 0 ? "" : text_float(r.bpm);
     job->keyscale                 = text_strip(r.keyscale);
     job->timesignature            = text_strip(r.timesignature);
+    job->language                 = r.language.empty() ? "" : lm_plan_text("language", r.language);
     job->max_duration             = r.max_duration < 0 ? LM_DURATION_MAX : atof(text_float(r.max_duration).c_str());
     job->max_duration             = job->max_duration > LM_DURATION_MAX ? LM_DURATION_MAX : job->max_duration;
     job->duration                 = r.duration < 0 ? 0 : atof(text_float(r.duration).c_str());
@@ -595,6 +610,7 @@ static bool pipeline_songs(AcePipeline *         p,
         given.bpm           = job.bpm;
         given.keyscale      = job.keyscale;
         given.timesignature = job.timesignature;
+        given.language      = job.language;
         std::string forced;
         if (!job.plan.empty() && lm_plan_force(job.plan, given, &forced)) {
             LM * lm = require_lm(p);

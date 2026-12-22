@@ -106,6 +106,12 @@ int main(int argc, char ** argv) {
             if (lm_plan_set_duration(field(c, "plan"), yyjson_get_num(yyjson_obj_get(c, "seconds")), &out)) {
                 result = text(doc, out);
             }
+        } else if (op == "set_caption") {
+            if (lm_plan_set_field(field(c, "plan"), "caption", lm_plan_text("caption", field(c, "caption")), &out)) {
+                result = text(doc, out);
+            }
+        } else if (op == "language") {
+            result = text(doc, lm_plan_text("language", field(c, "text")));
         } else if (op == "score") {
             result = text(doc, lm_score_complete_prefix(field(c, "text")));
         } else if (op == "dit") {

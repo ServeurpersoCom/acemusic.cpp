@@ -20,6 +20,7 @@ export const FIELDS: readonly FieldDef[] = [
 	// content: the prompt, and the two texts the model writes that the user
 	// can edit and give back
 	{ key: 'caption', section: 'content', type: 'str' },
+	{ key: 'use_cot_caption', section: 'content', type: 'bool' },
 	{ key: 'lyrics', section: 'content', type: 'str' },
 	{ key: 'plan', section: 'content', type: 'str' },
 	{ key: 'score', section: 'content', type: 'str' },
@@ -29,6 +30,7 @@ export const FIELDS: readonly FieldDef[] = [
 	{ key: 'bpm', section: 'lm', type: 'num' },
 	{ key: 'keyscale', section: 'lm', type: 'str' },
 	{ key: 'timesignature', section: 'lm', type: 'str' },
+	{ key: 'language', section: 'lm', type: 'str' },
 	{ key: 'duration', section: 'lm', type: 'num' },
 	{ key: 'max_duration', section: 'lm', type: 'num' },
 	{ key: 'lm_batch_size', section: 'lm', type: 'num' },

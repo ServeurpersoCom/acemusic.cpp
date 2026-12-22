@@ -57,6 +57,25 @@ SENTENCES = [
     "Kimi no na wa, yoru ni kakeru, hikari no naka de",
     "NEON LIGHTS " * 3000,
 ]
+# Captions a plan takes as given
+CAPTIONS = [
+    "New: words #1, 'quoted'",
+    "synth pop",
+    "A slow acoustic folk ballad with a male voice, fingerpicked guitar and a soft cello, recorded close and dry, "
+    "that opens up into a wide chorus with stacked harmonies before it fades on a single held note",
+    "It's a rock song: loud guitars, it's all about the singer's voice, and it doesn't stop until the drummer's fill, "
+    "it's a rock song: loud guitars, it's all about the singer's voice",
+    "  Two   spaces,\ta tab\nand a line\u3000break\u00a0here  ",
+    "Une ballade d\u00e9sesp\u00e9r\u00e9e, \u00e9l\u00e9gante et \u00e9th\u00e9r\u00e9e, port\u00e9e par une voix \u00e9raill\u00e9e et des ch\u0153urs \u00e0 l'arri\u00e8re-plan",
+    "\u660e\u308b\u3044\u30b7\u30f3\u30bb\u30dd\u30c3\u30d7 " * 20,
+    "\U0001f3b6 " * 60,
+    "w" * 79 + " next " + "w" * 90 + " last",
+    "123",
+    "4.5",
+    "true",
+    "- a dash", "-dash", "? what", "[tag] pop", "{pop}", "& pop", "* pop", "! pop", "| pop", "> pop", "% pop", "@pop",
+    "`pop`", "\"pop\"", "'pop'", ", pop", "#pop", "rock #1", "rock#1", "ends with a colon:", "a:b", ": pop", ":pop", "?", "-",
+]
 LYRICS = "[verse]\nNeon lights are calling out my name\n\n[chorus]\nWe run, we run into the night\n"
 
 
@@ -144,6 +163,9 @@ def cases():
         (plan(timesignature=None), {"timesignature": "3"}),
         (plan(keyscale=None, language=None, timesignature=None), {"keyscale": "A minor"}),
         (plan(bpm="  120  "), {"bpm": "120"}),
+        (PLAN, {"language": "fr"}),
+        (plan(language="'no'"), {"language": "'no'"}),
+        (plan(language=None), {"language": "en", "timesignature": "3"}),
     ]:
         out.append({"op": "force", "plan": text, "given": given})
     for text, seconds in [
@@ -152,6 +174,21 @@ def cases():
         (PLAN.replace("duration: 184", "duration: 184\nduration: 200"), 60),
     ]:
         out.append({"op": "set_duration", "plan": text, "seconds": seconds})
+    for caption in CAPTIONS:
+        out.append({"op": "set_caption", "plan": PLAN, "caption": caption})
+    for text in [
+        plan(caption="A song"),
+        plan(caption=""),
+        plan(caption=None),
+        plan(caption="|\n  wrapped\n  block"),
+        plan(caption='"q: x"'),
+        plan(caption="'It''s a song: with a colon\n  over two lines'"),
+        plan(caption="Line one\n\n  line three\n  line four"),
+        PLAN.replace("duration", "caption: twice\nduration"),
+    ]:
+        out.append({"op": "set_caption", "plan": text, "caption": CAPTIONS[0]})
+    for text in ["en", "no", "yes", "on", "off", "ko", "yue"]:
+        out.append({"op": "language", "text": text})
     for text, score, given in [
         (PLAN, "X:1\nM:2/4\nQ:1/4=86\nL:1/8\nK:Bb\nCDEF|\n", {}),
         (PLAN, "X:1\nM:2/4\nQ:1/4=86\nL:1/8\nK:Bb\nCDEF|\n", {"bpm": "120"}),
@@ -241,6 +278,10 @@ def main():
             return stages.plan_following_score(c["plan"], c["score"], c["given"]) or c["plan"]
         if op == "set_duration":
             return contract.replace_cot_duration(c["plan"], c["seconds"], units_per_second=1)
+        if op == "set_caption":
+            return contract.replace_cot_caption(c["plan"], " ".join(c["caption"].split()))
+        if op == "language":
+            return contract.plan_language_text(c["text"])
         if op == "score":
             return stages.completed_abc_prefix(c["text"])
         if op == "metas":

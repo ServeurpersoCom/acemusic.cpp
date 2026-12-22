@@ -245,10 +245,12 @@ Every field is optional but the caption. Unset fields take the defaults
 | `caption` | | Description of the song |
 | `lyrics` | `""` | Lyrics with `[section]` tags, empty for an instrumental |
 | `abc` | `false` | Have the model write an ABC score before the music |
+| `use_cot_caption` | `true` | The plan describes the song in the words of the model, `false` keeps the caption there as given |
 | `plan` | `""` | A plan given instead of the one the model would write |
 | `score` | `""` | An ABC score given instead: a cover |
 | `bpm` | `-1` | Tempo the plan has to follow, -1 lets the model choose |
 | `keyscale`, `timesignature` | `""` | Key and metre the plan has to follow, empty lets the model choose |
+| `language` | `""` | Language of the vocals the plan has to follow, a code like `en`, empty lets the model choose |
 | `duration` | `-1` | Length in seconds, 600 at most, -1 lets the plan choose |
 | `max_duration` | `-1` | Longest song in seconds, caps `duration` and the length the plan chooses, -1 is 600 |
 | `lm_seed`, `seed` | `-1` | Token draw seed and flow noise seed, -1 is random |

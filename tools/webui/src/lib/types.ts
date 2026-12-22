@@ -13,6 +13,7 @@ export interface AceSampling {
 export interface AceRequest {
 	caption: string;
 	lyrics?: string;
+	use_cot_caption?: boolean;
 	abc?: boolean;
 	// the fields of the plan, without the tags the model writes around them
 	plan?: string;
@@ -20,6 +21,7 @@ export interface AceRequest {
 	bpm?: number;
 	keyscale?: string;
 	timesignature?: string;
+	language?: string;
 	duration?: number;
 	max_duration?: number;
 	lm_seed?: number;
