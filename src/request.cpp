@@ -26,6 +26,7 @@ void request_init(AceRequest * r) {
     r->keyscale      = "";
     r->timesignature = "";
     r->duration      = -1.0f;
+    r->max_duration  = -1.0f;
 
     r->lm_seed          = -1;
     r->seed             = -1;
@@ -138,6 +139,7 @@ static void request_parse_obj(yyjson_val * obj, AceRequest * r) {
     get_str(obj, "keyscale", &r->keyscale);
     get_str(obj, "timesignature", &r->timesignature);
     get_float(obj, "duration", &r->duration);
+    get_float(obj, "max_duration", &r->max_duration);
     get_seed(obj, "lm_seed", &r->lm_seed);
     get_seed(obj, "seed", &r->seed);
     get_str(obj, "sampler", &r->sampler);
@@ -232,6 +234,7 @@ std::string request_to_json(const AceRequest * r, bool sparse) {
     add_str("keyscale", r->keyscale, d.keyscale);
     add_str("timesignature", r->timesignature, d.timesignature);
     add_real("duration", r->duration, d.duration);
+    add_real("max_duration", r->max_duration, d.max_duration);
     add_int("lm_seed", r->lm_seed, d.lm_seed);
     add_int("seed", r->seed, d.seed);
     add_str("sampler", r->sampler, d.sampler);

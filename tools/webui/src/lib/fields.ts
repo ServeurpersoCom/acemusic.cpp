@@ -30,6 +30,7 @@ export const FIELDS: readonly FieldDef[] = [
 	{ key: 'keyscale', section: 'lm', type: 'str' },
 	{ key: 'timesignature', section: 'lm', type: 'str' },
 	{ key: 'duration', section: 'lm', type: 'num' },
+	{ key: 'max_duration', section: 'lm', type: 'num' },
 	{ key: 'lm_batch_size', section: 'lm', type: 'num' },
 	{ key: 'lm_seed', section: 'lm', type: 'num' },
 

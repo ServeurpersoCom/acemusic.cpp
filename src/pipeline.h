@@ -320,8 +320,9 @@ static bool pipeline_validate(const AcePipeline * p, const AceRequest & r, DiTSa
         return false;
     }
     if ((r.duration >= 0 && r.duration < PIPELINE_DURATION_MIN) ||
+        (r.max_duration >= 0 && r.max_duration < PIPELINE_DURATION_MIN) ||
         (r.bpm >= 0 && (r.bpm < PIPELINE_BPM_MIN || r.bpm > PIPELINE_BPM_MAX))) {
-        fprintf(stderr, "[Pipeline] FATAL: duration must be at least %.2f s and bpm %.2f to %.0f\n",
+        fprintf(stderr, "[Pipeline] FATAL: duration and max_duration must be at least %.2f s and bpm %.2f to %.0f\n",
                 PIPELINE_DURATION_MIN, PIPELINE_BPM_MIN, PIPELINE_BPM_MAX);
         return false;
     }
@@ -350,9 +351,10 @@ static bool pipeline_job(const AceRequest & r, LMJob * job) {
     job->bpm                      = r.bpm < 0 ? "" : text_float(r.bpm);
     job->keyscale                 = text_strip(r.keyscale);
     job->timesignature            = text_strip(r.timesignature);
+    job->max_duration             = r.max_duration < 0 ? LM_DURATION_MAX : atof(text_float(r.max_duration).c_str());
+    job->max_duration             = job->max_duration > LM_DURATION_MAX ? LM_DURATION_MAX : job->max_duration;
     job->duration                 = r.duration < 0 ? 0 : atof(text_float(r.duration).c_str());
-    job->duration                 = job->duration > LM_DURATION_MAX ? LM_DURATION_MAX : job->duration;
-    job->max_duration             = LM_DURATION_MAX;
+    job->duration                 = job->duration > job->max_duration ? job->max_duration : job->duration;
     job->seed                     = r.lm_seed;
     job->sampling[LM_STAGE_PLAN]  = r.plan_sampling;
     job->sampling[LM_STAGE_ABC]   = r.abc_sampling;

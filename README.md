@@ -250,6 +250,7 @@ Every field is optional but the caption. Unset fields take the defaults
 | `bpm` | `-1` | Tempo the plan has to follow, -1 lets the model choose |
 | `keyscale`, `timesignature` | `""` | Key and metre the plan has to follow, empty lets the model choose |
 | `duration` | `-1` | Length in seconds, 600 at most, -1 lets the plan choose |
+| `max_duration` | `-1` | Longest song in seconds, caps `duration` and the length the plan chooses, -1 is 600 |
 | `lm_seed`, `seed` | `-1` | Token draw seed and flow noise seed, -1 is random |
 | `lm_batch_size` | `1` | Songs drawn from the prompt, seeds `lm_seed + i` |
 | `synth_batch_size` | `1` | Renderings of each song, seeds `seed + j` |

@@ -35,6 +35,10 @@ struct AceRequest {
     // lets the plan choose it, a length above 600 counts as 600.
     float duration;  // -1
 
+    // longest song in seconds, caps duration and the length the plan
+    // chooses. -1 or a length above 600 counts as 600.
+    float max_duration;  // -1
+
     // generation. Two seeds: the token draw consumes lm_seed as a Philox key,
     // the flow noise consumes seed. Splitting them is ours, the release runs
     // both from one. Stored in int64_t to land positive after rd().

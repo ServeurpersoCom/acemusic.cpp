@@ -524,6 +524,14 @@
 			/></label
 		>
 		<label
+			>Max duration <input
+				type="text"
+				placeholder={ph(d?.max_duration)}
+				bind:value={app.request.max_duration}
+				title="Longest song in seconds, caps the duration and the length the plan chooses. -1 is 600."
+			/></label
+		>
+		<label
 			>BPM <input
 				type="text"
 				placeholder={ph(d?.bpm)}

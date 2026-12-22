@@ -21,6 +21,7 @@ export interface AceRequest {
 	keyscale?: string;
 	timesignature?: string;
 	duration?: number;
+	max_duration?: number;
 	lm_seed?: number;
 	seed?: number;
 	sampler?: string;
