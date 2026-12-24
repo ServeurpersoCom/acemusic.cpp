@@ -23,6 +23,7 @@
 #include "timer.h"
 
 #include <atomic>
+#include <climits>
 #include <cmath>
 #include <condition_variable>
 #include <cstdlib>
@@ -35,6 +36,10 @@
 static const float PIPELINE_DURATION_MIN = 0.08f;  // seconds, two music codes
 static const float PIPELINE_BPM_MIN      = 0.08f;
 static const float PIPELINE_BPM_MAX      = 300.0f;
+
+// Most codes a request supplies, 93 min: their audio as stereo 32-bit WAV fits an int
+static const int PIPELINE_CODES_MAX =
+    INT_MAX / (AUDIO_DECODER_SAMPLE_RATE / LM_CODE_RATE * AUDIO_DECODER_SIDES * (int) sizeof(float));
 
 // VRAM and compatibility knobs. The store policy decides which model stays
 // resident.
@@ -87,6 +92,10 @@ static bool pipeline_parse_tokens(const std::string & csv, int n_codes, std::vec
         long   value = strtol(p, &end, 10);
         if (end == p || value < 0 || value >= n_codes) {
             fprintf(stderr, "[Pipeline] FATAL: music code outside [0, %d)\n", n_codes);
+            return false;
+        }
+        if (out->size() >= (size_t) PIPELINE_CODES_MAX) {
+            fprintf(stderr, "[Pipeline] FATAL: more than %d music codes\n", PIPELINE_CODES_MAX);
             return false;
         }
         out->push_back((int) value);

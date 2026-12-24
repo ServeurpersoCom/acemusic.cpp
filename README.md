@@ -262,8 +262,8 @@ Every field is optional but the caption. Unset fields take the defaults
 | `streaming` | `true` | Render in windows, `false` renders the whole song in one pass |
 | `redo` | `16` | Frames a window generates again from the previous one: 12, 16 or 32 |
 | `plan_sampling`, `abc_sampling`, `music_sampling` | release recipes | `temperature`, `top_k`, `top_p`, `repetition_penalty`, `penalty_window` |
-| `music_tokens` | `""` | Music codes (CSV): no language model run, the DiT reads the plan, or without one the caption, lyrics and metas |
-| `source_tokens` | `""` | Continuation: the music codes (CSV) of a source, its latents sent beside the request |
+| `music_tokens` | `""` | Music codes (CSV): no language model run, the DiT reads the plan, or without one the caption, lyrics and metas, 139810 codes (93 minutes) at most |
+| `source_tokens` | `""` | Continuation: the music codes (CSV) of a source, its latents sent beside the request, 139810 codes at most |
 | `source_start`, `source_end` | `0`, `-1` | Continuation: the section of the source in seconds that opens the song, rounded down to even frames, -1 its end |
 | `output_format` | `mp3` | `mp3`, `wav16`, `wav24`, `wav32` |
 | `mp3_bitrate` | `128` | MP3 bitrate in kbps |
